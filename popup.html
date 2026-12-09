@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Warframe Market Sniper</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header>
+    <div class="brand"><div class="logo">W</div><div><h1>Market Sniper</h1><p>Alertas de precios en tiempo real</p></div></div>
+    <span id="status" class="status">Cargando…</span>
+  </header>
+  <p id="conn-error" class="conn-error hidden"></p>
+
+  <section class="add-card">
+    <h2>Configurar vigilancia</h2>
+    <label for="search">Buscar en el catálogo</label>
+    <input id="search" type="search" placeholder="Ej. Arcane Energize, Volt Prime…" autocomplete="off">
+    <div id="results" class="results"></div>
+    <div id="selected" class="selected hidden"></div>
+    <div class="fields">
+      <div>
+        <label for="mode">Quiero…</label>
+        <select id="mode">
+          <option value="i_buy">Comprar</option>
+          <option value="i_sell">Vender</option>
+        </select>
+      </div>
+      <div>
+        <label for="price">Precio en platino</label>
+        <input id="price" type="number" min="1" step="1" placeholder="100">
+      </div>
+    </div>
+    <p id="rule" class="hint">Comprar: avisa si alguien vende a tu precio o menos.</p>
+    <button id="add" class="primary" disabled>Añadir y comprobar ofertas existentes</button>
+    <p id="error" class="error"></p>
+  </section>
+
+  <section class="watch-section">
+    <div class="section-title"><h2>Mis vigilancias <span id="watch-count" class="count">(0/10)</span></h2><button id="check" class="text-button">Comprobar ahora</button></div>
+    <div id="watches" class="watches"><p class="empty">Todavía no vigilas ningún objeto.</p></div>
+  </section>
+
+  <section class="alert-section">
+    <div class="section-title">
+      <h2>Últimas alertas</h2>
+      <div class="section-actions">
+        <span id="alert-count" class="count">0</span>
+        <button id="clear-alerts" class="text-button" disabled>Limpiar historial</button>
+      </div>
+    </div>
+    <div class="alert-filters">
+      <select id="alert-item-filter" aria-label="Filtrar por objeto"><option value="">Todos los objetos</option></select>
+      <select id="alert-intent-filter" aria-label="Filtrar por modo">
+        <option value="">Comprar y vender</option>
+        <option value="i_buy">Quiero comprar</option>
+        <option value="i_sell">Quiero vender</option>
+      </select>
+    </div>
+    <div id="alerts" class="alerts"><p class="empty">Aún no hay alertas.</p></div>
+  </section>
+
+  <section class="settings-section">
+    <h2>Ajustes</h2>
+    <label class="setting"><input type="checkbox" id="sound-enabled" checked> Alerta acústica</label>
+    <label class="setting"><input type="checkbox" id="notifications-enabled" checked> Notificaciones de Chrome</label>
+    <label class="setting"><input type="checkbox" id="clipboard-enabled"> Copiar mensaje al portapapeles</label>
+    <p class="hint">Si activas la copia, se guarda un mensaje listo para el chat del juego: <code>/w jugador Hi! I want to buy: "Objeto" for 100 platinum. (warframe.market)</code></p>
+  </section>
+
+  <details class="why">
+    <summary>¿Por qué puede haber algo de espera?</summary>
+    <ul>
+      <li>Las ofertas nuevas te llegan <strong>al momento</strong>.</li>
+      <li>Cada <strong>30 segundos</strong> se revisa si cambió el precio o el vendedor de una oferta. Esa es la espera normal.</li>
+      <li>Si cierras Chrome o apagas el ordenador, no hay avisos hasta que vuelvas.</li>
+      <li>La web limita las consultas para no saturarse, así que no se pregunta todo el rato.</li>
+    </ul>
+  </details>
+
+  <footer><span id="last-check">Sin comprobaciones todavía</span> · Tiempo real · revisión cada 30 s</footer>
+  <script src="popup.js"></script>
+</body>
+</html>
