@@ -23,7 +23,7 @@
 
   "addTitle": { "message": "Configurar vigilancia" },
   "searchLabel": { "message": "Buscar en el catálogo" },
-  "searchPlaceholder": { "message": "Ej. Arcane Energize, Volt Prime…" },
+  "searchPlaceholder": { "message": "Busca un objeto por su nombre…" },
   "modeLabel": { "message": "Quiero…" },
   "modeBuy": { "message": "Comprar" },
   "modeSell": { "message": "Vender" },

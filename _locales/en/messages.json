@@ -23,7 +23,7 @@
 
   "addTitle": { "message": "Set up a watch" },
   "searchLabel": { "message": "Search the catalog" },
-  "searchPlaceholder": { "message": "E.g. Arcane Energize, Volt Prime…" },
+  "searchPlaceholder": { "message": "Search for an item by name…" },
   "modeLabel": { "message": "I want to…" },
   "modeBuy": { "message": "Buy" },
   "modeSell": { "message": "Sell" },
