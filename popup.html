@@ -7,9 +7,13 @@
   <link rel="stylesheet" href="popup.css">
 </head>
 <body>
+  <div id="main-view">
   <header>
     <div class="brand"><div class="logo">W</div><div><h1>Market Sniper</h1><p>Alertas de precios en tiempo real</p></div></div>
-    <span id="status" class="status">Cargando…</span>
+    <div class="header-actions">
+      <span id="status" class="status">Cargando…</span>
+      <button id="open-settings" class="icon-button" title="Ajustes" aria-label="Abrir ajustes">⚙</button>
+    </div>
   </header>
   <p id="conn-error" class="conn-error hidden"></p>
 
@@ -61,14 +65,6 @@
     <div id="alerts" class="alerts"><p class="empty">Aún no hay alertas.</p></div>
   </section>
 
-  <section class="settings-section">
-    <h2>Ajustes</h2>
-    <label class="setting"><input type="checkbox" id="sound-enabled" checked> Alerta acústica</label>
-    <label class="setting"><input type="checkbox" id="notifications-enabled" checked> Notificaciones de Chrome</label>
-    <label class="setting"><input type="checkbox" id="clipboard-enabled"> Copiar mensaje al portapapeles</label>
-    <p class="hint">Si activas la copia, se guarda un mensaje listo para el chat del juego: <code>/w jugador Hi! I want to buy: "Objeto" for 100 platinum. (warframe.market)</code></p>
-  </section>
-
   <details class="why">
     <summary>¿Por qué puede haber algo de espera?</summary>
     <ul>
@@ -80,6 +76,21 @@
   </details>
 
   <footer><span id="last-check">Sin comprobaciones todavía</span> · Tiempo real · revisión cada 30 s</footer>
+  </div>
+
+  <div id="settings-view" class="hidden">
+    <header>
+      <div class="brand"><div class="logo">⚙</div><div><h1>Ajustes</h1><p>Sonido, notificaciones y portapapeles</p></div></div>
+      <button id="close-settings" class="text-button">← Volver</button>
+    </header>
+    <section class="settings-section">
+      <label class="setting"><input type="checkbox" id="sound-enabled" checked> Alerta acústica</label>
+      <label class="setting"><input type="checkbox" id="notifications-enabled" checked> Notificaciones de Chrome</label>
+      <label class="setting"><input type="checkbox" id="clipboard-enabled"> Copiar mensaje al portapapeles</label>
+      <p class="hint">Si activas la copia, se guarda un mensaje listo para el chat del juego: <code>/w jugador Hi! I want to buy: "Objeto" for 100 platinum. (warframe.market)</code></p>
+    </section>
+  </div>
+
   <script src="popup.js"></script>
 </body>
 </html>

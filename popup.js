@@ -144,6 +144,15 @@ for (const id of ["sound-enabled", "notifications-enabled", "clipboard-enabled"]
   $(id).addEventListener("change", saveSettings);
 }
 
+$("open-settings").addEventListener("click", () => {
+  $("main-view").classList.add("hidden");
+  $("settings-view").classList.remove("hidden");
+});
+$("close-settings").addEventListener("click", () => {
+  $("settings-view").classList.add("hidden");
+  $("main-view").classList.remove("hidden");
+});
+
 // Una oferta de venta (type "sell") significa que nosotros queríamos comprar.
 function alertIntent(alert) {
   return alert.type === "sell" ? "i_buy" : "i_sell";
