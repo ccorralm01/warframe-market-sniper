@@ -1,4 +1,4 @@
-WFMARKET SNIPER — versión 0.4.1
+WFMARKET SNIPER — versión 0.4.2
 
 INSTALACIÓN
 1. Descomprime warframe-market-sniper.zip en una carpeta.
@@ -22,6 +22,7 @@ USO
 7. Cada alerta se puede borrar individualmente con la «×» de su esquina.
 8. El historial se puede filtrar por objeto y por modo («Quiero comprar» o «Quiero vender»).
 9. En cada vigilancia, «Editar precio» permite cambiar el límite sin crearla de nuevo. El nuevo precio se aplica al momento.
+10. «Comprobar ahora» hace una consulta por vigilancia activa. Tras usarlo hay que esperar 5 segundos antes de volver a comprobarlo, para no saturar la API.
 
 AJUSTES
 Pulsa el engranaje de la cabecera para entrar en «Ajustes». Allí puedes cambiar el idioma y activar o desactivar por separado:
@@ -104,6 +105,11 @@ Los datos de ofertas los proporciona Warframe Market (https://warframe.market).
 Esta es una versión corregida del prototipo, no una publicación oficial.
 
 CAMBIOS
+Versión 0.4.2:
+- «Comprobar ahora» espera 5 segundos entre comprobaciones manuales.
+- El botón muestra la cuenta atrás y se desactiva mientras espera.
+- La espera también se aplica en segundo plano, aunque se reabra el popup.
+
 Versión 0.4.1:
 - Nuevo selector de idioma en «Ajustes»: Automático, Español o English.
 - «Automático» usa español si Chrome está en español; en cualquier otro caso, inglés.

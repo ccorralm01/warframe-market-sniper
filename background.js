@@ -21,11 +21,13 @@ const MAINTENANCE_SECONDS = 30;
 const MAINTENANCE_MINUTES = MAINTENANCE_SECONDS / 60;
 // Pequeña pausa entre consultas para no lanzar todas de golpe.
 const REQUEST_GAP_MS = 350;
+// Espera mínima entre comprobaciones manuales para no saturar la API.
+const MANUAL_CHECK_COOLDOWN_MS = 5000;
 // Chrome suspende el service worker tras 30 s sin actividad. Un latido cada
 // 20 s mantiene viva la conexión WebSocket y, con ella, el tiempo real.
 const KEEPALIVE_MS = 20000;
 const REQUEST_TIMEOUT_MS = 8000;
-const CLIENT_HEADER = "WFMarketSniper/0.4.1";
+const CLIENT_HEADER = "WFMarketSniper/0.4.2";
 
 // Idioma del catálogo de Warframe Market. Sigue el selector de Ajustes;
 // "auto" usa el idioma de Chrome.
@@ -60,6 +62,7 @@ let keepaliveTimer = null;
 let orderQueue = Promise.resolve();
 let checkInProgress = null;
 let lastSnapshotAt = 0;
+let lastManualCheckAt = 0;
 
 chrome.runtime.onInstalled.addListener(async () => {
   await i18nReady;
@@ -242,11 +245,24 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         }
         sendResponse({ ok: true });
       } else if (message?.type === "CHECK_NOW") {
+        const remaining = MANUAL_CHECK_COOLDOWN_MS - (Date.now() - lastManualCheckAt);
+        if (remaining > 0) {
+          sendResponse({
+            ok: false,
+            error: t("errorCheckCooldown", [String(Math.ceil(remaining / 1000))]),
+            retryInMs: remaining
+          });
+          return;
+        }
+        lastManualCheckAt = Date.now();
         try {
           await checkNow();
           sendResponse({ ok: true });
         } catch (error) {
           sendResponse({ ok: false, error: error.message || String(error) });
+        } finally {
+          // La espera empieza cuando termina la comprobación.
+          lastManualCheckAt = Date.now();
         }
       } else if (message?.type === "SET_UI_LANGUAGE") {
         const language = message.language === "auto" ? "auto" : normalizeLanguage(message.language);

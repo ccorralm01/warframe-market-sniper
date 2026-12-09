@@ -44,6 +44,10 @@
   "watchesTitle": { "message": "Mis vigilancias" },
   "checkNow": { "message": "Comprobar ahora" },
   "checkingNow": { "message": "Comprobando…" },
+  "checkWait": {
+    "message": "Espera $seconds$ s",
+    "placeholders": { "seconds": { "content": "$1" } }
+  },
   "watchesEmpty": { "message": "Todavía no vigilas ningún objeto." },
   "pillActive": { "message": "Activa" },
   "pillPaused": { "message": "Pausada" },
@@ -110,6 +114,10 @@
   "errorClearHistory": { "message": "No se pudo limpiar el historial." },
   "errorSaveSettings": { "message": "No se pudieron guardar los avisos." },
   "errorCheckNow": { "message": "No se pudo comprobar." },
+  "errorCheckCooldown": {
+    "message": "Espera $seconds$ s antes de volver a comprobar.",
+    "placeholders": { "seconds": { "content": "$1" } }
+  },
   "errorPriceInteger": { "message": "El precio debe ser un número entero mayor que cero." },
   "errorUpdatePrice": { "message": "No se pudo cambiar el precio." },
   "errorDeleteAlert": { "message": "No se pudo borrar la alerta." },

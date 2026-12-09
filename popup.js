@@ -33,6 +33,9 @@ let alertIntentFilter = "";
 let lastWatches = [];
 let editingWatchId = null;
 let editDraft = "";
+let checkBusy = false;
+let checkCooldownUntil = 0;
+let checkCooldownTimer = null;
 
 function send(message) {
   return new Promise((resolve, reject) => chrome.runtime.sendMessage(message, response => {
@@ -103,15 +106,51 @@ function showConnError(message) {
   el.classList.remove("hidden");
 }
 
+function updateCheckButton() {
+  if (checkBusy) {
+    $("check").disabled = true;
+    $("check").textContent = t("checkingNow");
+    return;
+  }
+  const remaining = checkCooldownUntil - Date.now();
+  if (remaining > 0) {
+    $("check").disabled = true;
+    $("check").textContent = t("checkWait", [String(Math.ceil(remaining / 1000))]);
+    return;
+  }
+  if (checkCooldownTimer) {
+    clearInterval(checkCooldownTimer);
+    checkCooldownTimer = null;
+  }
+  $("check").disabled = !hasWatch;
+  $("check").textContent = t("checkNow");
+}
+
+function startCheckCooldown(ms) {
+  const wait = Number(ms) > 0 ? Number(ms) : 5000;
+  checkCooldownUntil = Math.max(checkCooldownUntil, Date.now() + wait);
+  if (checkCooldownTimer) clearInterval(checkCooldownTimer);
+  updateCheckButton();
+  checkCooldownTimer = setInterval(updateCheckButton, 250);
+}
+
 $("check").addEventListener("click", async () => {
-  $("check").textContent = t("checkingNow");
-  $("check").disabled = true;
+  if (checkBusy || Date.now() < checkCooldownUntil) return;
+  checkBusy = true;
+  updateCheckButton();
   try {
     const result = await send({ type: "CHECK_NOW" });
-    if (!result.ok) throw new Error(result.error || t("errorCheckNow"));
+    if (!result.ok) {
+      if (Number(result.retryInMs) > 0) startCheckCooldown(result.retryInMs);
+      throw new Error(result.error || t("errorCheckNow"));
+    }
     await refresh();
+    startCheckCooldown(5000);
   } catch (error) { showError(error.message); }
-  finally { $("check").textContent = t("checkNow"); $("check").disabled = !hasWatch; }
+  finally {
+    checkBusy = false;
+    updateCheckButton();
+  }
 });
 
 const STATUS_KEYS = {
@@ -356,7 +395,7 @@ async function refresh() {
   watchCount = watches.length;
   hasWatch = watchCount > 0;
   const atMax = watchCount >= maxWatches;
-  $("check").disabled = !hasWatch;
+  updateCheckButton();
   $("add").disabled = !selectedItem || atMax;
   $("watch-count").textContent = `(${watchCount}/${maxWatches})`;
   $("ui-language").value = state.uiLanguage || "auto";

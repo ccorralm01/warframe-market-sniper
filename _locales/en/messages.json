@@ -44,6 +44,10 @@
   "watchesTitle": { "message": "My watches" },
   "checkNow": { "message": "Check now" },
   "checkingNow": { "message": "Checking…" },
+  "checkWait": {
+    "message": "Wait $seconds$ s",
+    "placeholders": { "seconds": { "content": "$1" } }
+  },
   "watchesEmpty": { "message": "You are not watching any item yet." },
   "pillActive": { "message": "Active" },
   "pillPaused": { "message": "Paused" },
@@ -110,6 +114,10 @@
   "errorClearHistory": { "message": "Could not clear the history." },
   "errorSaveSettings": { "message": "Could not save the settings." },
   "errorCheckNow": { "message": "Could not check." },
+  "errorCheckCooldown": {
+    "message": "Wait $seconds$ s before checking again.",
+    "placeholders": { "seconds": { "content": "$1" } }
+  },
   "errorPriceInteger": { "message": "The price must be a whole number greater than zero." },
   "errorUpdatePrice": { "message": "Could not change the price." },
   "errorDeleteAlert": { "message": "Could not delete the alert." },
