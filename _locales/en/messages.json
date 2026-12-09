@@ -81,7 +81,7 @@
   "alertOpen": { "message": "View item and contact ↗" },
   "alertRemove": { "message": "Remove from history" },
 
-  "whyTitle": { "message": "Why might there be a short delay?" },
+  "whyTitle": { "message": "Important information" },
   "whyNewOrders": { "message": "New offers reach you instantly." },
   "whyBackup": { "message": "Every 30 seconds the app checks whether an offer's price or seller changed. That is the normal delay." },
   "whyClosed": { "message": "If you close Chrome or shut down your computer, there are no alerts until you return." },

@@ -81,7 +81,7 @@
   "alertOpen": { "message": "Ver objeto y contactar ↗" },
   "alertRemove": { "message": "Quitar del historial" },
 
-  "whyTitle": { "message": "¿Por qué puede haber algo de espera?" },
+  "whyTitle": { "message": "Información importante" },
   "whyNewOrders": { "message": "Las ofertas nuevas te llegan al momento." },
   "whyBackup": { "message": "Cada 30 segundos se revisa si cambió el precio o el vendedor de una oferta. Esa es la espera normal." },
   "whyClosed": { "message": "Si cierras Chrome o apagas el ordenador, no hay avisos hasta que vuelvas." },
