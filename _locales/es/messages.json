@@ -1,0 +1,173 @@
+{
+  "extName": { "message": "WFMarket Sniper" },
+  "extDescription": { "message": "Vigila hasta 10 objetos en tiempo real por WebSocket y avisa solo cuando el precio encaja." },
+
+  "appName": { "message": "WFMarket Sniper" },
+  "disclaimer": { "message": "WFMarket Sniper es una extensión no asociada con Digital Extremes." },
+  "credits": { "message": "Datos de ofertas proporcionados por Warframe Market (warframe.market)." },
+  "appTitle": { "message": "WFMarket Sniper" },
+  "headerSubtitle": { "message": "Alertas de precios en tiempo real" },
+  "statusLoading": { "message": "Cargando…" },
+
+  "settingsTitle": { "message": "Ajustes" },
+  "settingsSubtitle": { "message": "Sonido, notificaciones y portapapeles" },
+  "openSettings": { "message": "Abrir ajustes" },
+  "back": { "message": "← Volver" },
+  "settingsSound": { "message": "Alerta acústica" },
+  "settingsNotifications": { "message": "Notificaciones de Chrome" },
+  "settingsClipboard": { "message": "Copiar mensaje al portapapeles" },
+  "settingsClipboardHint": { "message": "Si activas la copia, se copia automáticamente un mensaje listo para el chat del juego." },
+
+  "addTitle": { "message": "Configurar vigilancia" },
+  "searchLabel": { "message": "Buscar en el catálogo" },
+  "searchPlaceholder": { "message": "Ej. Arcane Energize, Volt Prime…" },
+  "modeLabel": { "message": "Quiero…" },
+  "modeBuy": { "message": "Comprar" },
+  "modeSell": { "message": "Vender" },
+  "modeBoth": { "message": "Comprar y vender" },
+  "priceLabel": { "message": "Precio en platino" },
+  "addButton": { "message": "Añadir y comprobar ofertas existentes" },
+  "ruleBuyNoPrice": { "message": "Comprar: avisa si alguien vende a tu límite o menos." },
+  "ruleSellNoPrice": { "message": "Vender: avisa si alguien compra a tu límite o más." },
+  "ruleBuy": {
+    "message": "Comprar: avisa si alguien vende a $price$p o menos.",
+    "placeholders": { "price": { "content": "$1" } }
+  },
+  "ruleSell": {
+    "message": "Vender: avisa si alguien compra a $price$p o más.",
+    "placeholders": { "price": { "content": "$1" } }
+  },
+
+  "watchesTitle": { "message": "Mis vigilancias" },
+  "checkNow": { "message": "Comprobar ahora" },
+  "checkingNow": { "message": "Comprobando…" },
+  "watchesEmpty": { "message": "Todavía no vigilas ningún objeto." },
+  "pillActive": { "message": "Activa" },
+  "pillPaused": { "message": "Pausada" },
+  "actionPause": { "message": "Pausar" },
+  "actionResume": { "message": "Reanudar" },
+  "actionEditPrice": { "message": "Editar precio" },
+  "actionRemove": { "message": "Eliminar" },
+  "actionOpenMarket": { "message": "Abrir en Market ↗" },
+  "watchLimit": {
+    "message": "límite: $price$p",
+    "placeholders": { "price": { "content": "$1" } }
+  },
+  "save": { "message": "Guardar" },
+  "cancel": { "message": "Cancelar" },
+  "newPrice": { "message": "Nuevo precio" },
+
+  "alertsTitle": { "message": "Últimas alertas" },
+  "clearHistory": { "message": "Limpiar historial" },
+  "filterAllItems": { "message": "Todos los objetos" },
+  "filterAllModes": { "message": "Comprar y vender" },
+  "filterBuy": { "message": "Quiero comprar" },
+  "filterSell": { "message": "Quiero vender" },
+  "alertsEmpty": { "message": "Aún no hay alertas." },
+  "alertsFilteredEmpty": { "message": "No hay alertas con ese filtro." },
+  "alertSell": { "message": "Alguien lo vende · puedes comprar" },
+  "alertBuy": { "message": "Alguien lo compra · puedes vender" },
+  "alertDetected": {
+    "message": "Detectada: $date$",
+    "placeholders": { "date": { "content": "$1" } }
+  },
+  "alertOffer": {
+    "message": "Oferta: $price$p · Tu límite: $limit$p",
+    "placeholders": { "price": { "content": "$1" }, "limit": { "content": "$2" } }
+  },
+  "alertOpen": { "message": "Ver objeto y contactar ↗" },
+  "alertRemove": { "message": "Quitar del historial" },
+
+  "whyTitle": { "message": "¿Por qué puede haber algo de espera?" },
+  "whyNewOrders": { "message": "Las ofertas nuevas te llegan al momento." },
+  "whyBackup": { "message": "Cada 30 segundos se revisa si cambió el precio o el vendedor de una oferta. Esa es la espera normal." },
+  "whyClosed": { "message": "Si cierras Chrome o apagas el ordenador, no hay avisos hasta que vuelvas." },
+  "whyLimits": { "message": "La web limita las consultas para no saturarse, así que no se pregunta todo el rato." },
+
+  "footerNoChecks": { "message": "Sin comprobaciones todavía" },
+  "footerRealtime": { "message": "Tiempo real · revisión cada 30 s" },
+
+  "lastCheckNow": { "message": "Última comprobación: ahora mismo" },
+  "lastCheckAgo": {
+    "message": "Última comprobación: hace $seconds$ s",
+    "placeholders": { "seconds": { "content": "$1" } }
+  },
+  "confirmClearAlerts": { "message": "¿Vaciar todo el historial de alertas?" },
+  "selectedItem": {
+    "message": "Seleccionado: $name$",
+    "placeholders": { "name": { "content": "$1" } }
+  },
+  "noResults": { "message": "No se encontraron objetos." },
+  "errorSelectItem": { "message": "Selecciona un objeto e introduce un precio entero mayor que cero." },
+  "errorMaxWatches": {
+    "message": "Máximo $max$ vigilancias. Elimina una para añadir otra.",
+    "placeholders": { "max": { "content": "$1" } }
+  },
+  "errorAdd": { "message": "No se pudo añadir." },
+  "errorClearHistory": { "message": "No se pudo limpiar el historial." },
+  "errorSaveSettings": { "message": "No se pudieron guardar los avisos." },
+  "errorCheckNow": { "message": "No se pudo comprobar." },
+  "errorPriceInteger": { "message": "El precio debe ser un número entero mayor que cero." },
+  "errorUpdatePrice": { "message": "No se pudo cambiar el precio." },
+  "errorDeleteAlert": { "message": "No se pudo borrar la alerta." },
+  "errorUnknownAction": { "message": "Acción desconocida." },
+
+  "statusConnecting": { "message": "Conectando en tiempo real…" },
+  "statusConnected": { "message": "Tiempo real conectado" },
+  "statusReconnecting": { "message": "Reconectando en tiempo real…" },
+  "statusBackup": { "message": "Revisión cada 30 s" },
+  "statusPaused": { "message": "Vigilancias pausadas" },
+  "statusIdle": { "message": "Sin vigilancia activa" },
+  "statusError": { "message": "Error de conexión" },
+
+  "errorSocketOpen": {
+    "message": "No se pudo abrir el WebSocket: $reason$",
+    "placeholders": { "reason": { "content": "$1" } }
+  },
+  "errorSubscribe": {
+    "message": "Error al suscribirse: $reason$",
+    "placeholders": { "reason": { "content": "$1" } }
+  },
+  "errorSubscriptionRejected": {
+    "message": "Suscripción rechazada: $reason$",
+    "placeholders": { "reason": { "content": "$1" } }
+  },
+  "warningSchedule": {
+    "message": "Vigilancia creada, pero no se pudo programar la revisión de respaldo: $reason$",
+    "placeholders": { "reason": { "content": "$1" } }
+  },
+  "warningInitialCheck": {
+    "message": "Vigilancia creada. La primera comprobación falló: $reason$",
+    "placeholders": { "reason": { "content": "$1" } }
+  },
+  "errorPriceSavedCheck": {
+    "message": "Precio guardado, pero la comprobación falló: $reason$",
+    "placeholders": { "reason": { "content": "$1" } }
+  },
+  "errorCatalogStatus": {
+    "message": "Warframe Market respondió $status$ al cargar el catálogo.",
+    "placeholders": { "status": { "content": "$1" } }
+  },
+  "errorConnect": {
+    "message": "No se pudo contactar con Warframe Market ($reason$).",
+    "placeholders": { "reason": { "content": "$1" } }
+  },
+  "errorQueryItem": {
+    "message": "No se pudieron consultar $name$ ($status$).",
+    "placeholders": { "name": { "content": "$1" }, "status": { "content": "$2" } }
+  },
+  "reasonTimeout": { "message": "tiempo de espera agotado" },
+  "sellerFallback": { "message": "Jugador" },
+  "notificationTitle": {
+    "message": "$item$: $price$p",
+    "placeholders": { "item": { "content": "$1" }, "price": { "content": "$2" } }
+  },
+  "notificationSell": {
+    "message": "WTS (el jugador VENDE): $price$p; tu máximo es $limit$p. $seller$",
+    "placeholders": { "price": { "content": "$1" }, "limit": { "content": "$2" }, "seller": { "content": "$3" } }
+  },
+  "notificationBuy": {
+    "message": "WTB (el jugador COMPRA): $price$p; tu mínimo es $limit$p. $seller$",
+    "placeholders": { "price": { "content": "$1" }, "limit": { "content": "$2" }, "seller": { "content": "$3" } }
+  }
+}

@@ -13,6 +13,10 @@ let alertIntentFilter = "";
 let lastWatches = [];
 let editingWatchId = null;
 let editDraft = "";
+const SUPPORTED_CATALOG_LANG = (() => {
+  const lang = String(chrome.i18n.getUILanguage() || "en").split("-")[0].toLowerCase();
+  return ["en", "es", "fr", "de", "it", "pt", "ru", "pl", "uk", "zh", "ko", "ja", "tr"].includes(lang) ? lang : "en";
+})();
 
 function send(message) {
   return new Promise((resolve, reject) => chrome.runtime.sendMessage(message, response => {
@@ -25,17 +29,17 @@ function escapeHtml(value) {
   return String(value ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
 }
 function modeLabel(intent) {
-  if (intent === "i_sell") return "Vender";
-  if (intent === "i_buy") return "Comprar";
-  return "Comprar y vender";
+  if (intent === "i_sell") return t("modeSell");
+  if (intent === "i_buy") return t("modeBuy");
+  return t("modeBoth");
 }
 function priceRule(intent, price) {
-  if (intent === "i_sell") return `Vender: avisa si alguien compra a ${price}p o más.`;
-  return `Comprar: avisa si alguien vende a ${price}p o menos.`;
+  if (!price) return t(intent === "i_sell" ? "ruleSellNoPrice" : "ruleBuyNoPrice");
+  return t(intent === "i_sell" ? "ruleSell" : "ruleBuy", [price]);
 }
 $("mode").addEventListener("change", updateRule);
 $("price").addEventListener("input", updateRule);
-function updateRule() { $("rule").textContent = priceRule($("mode").value, $("price").value || "tu límite"); }
+function updateRule() { $("rule").textContent = priceRule($("mode").value, $("price").value); }
 
 $("search").addEventListener("input", () => {
   clearTimeout(searchTimer);
@@ -50,25 +54,25 @@ $("search").addEventListener("input", () => {
       [...$("results").querySelectorAll(".result")].forEach((button, index) => {
         button.addEventListener("click", () => {
           selectedItem = result.items[index];
-          $("selected").textContent = `Seleccionado: ${selectedItem.name}`;
+          $("selected").textContent = t("selectedItem", [selectedItem.name]);
           $("selected").classList.remove("hidden");
           $("results").innerHTML = "";
           $("add").disabled = false;
         });
       });
-      if (!(result.items || []).length) $("results").innerHTML = '<p class="empty">No se encontraron objetos.</p>';
+      if (!(result.items || []).length) $("results").innerHTML = `<p class="empty">${escapeHtml(t("noResults"))}</p>`;
     } catch (error) { showError(error.message); }
   }, 250);
 });
 
 $("add").addEventListener("click", async () => {
   const price = Number($("price").value);
-  if (!selectedItem || !Number.isInteger(price) || price < 1) { showError("Selecciona un objeto e introduce un precio entero mayor que cero."); return; }
-  if (watchCount >= maxWatches) { showError(`Máximo ${maxWatches} vigilancias. Elimina una para añadir otra.`); return; }
+  if (!selectedItem || !Number.isInteger(price) || price < 1) { showError(t("errorSelectItem")); return; }
+  if (watchCount >= maxWatches) { showError(t("errorMaxWatches", [String(maxWatches)])); return; }
   $("add").disabled = true;
   try {
     const result = await send({ type: "ADD_WATCH", watch: { ...selectedItem, intent: $("mode").value, price } });
-    if (!result.ok) throw new Error(result.error || "No se pudo añadir.");
+    if (!result.ok) throw new Error(result.error || t("errorAdd"));
     selectedItem = null; $("search").value = ""; $("price").value = ""; $("selected").classList.add("hidden"); $("results").innerHTML = "";
     await refresh();
     showError(result.warning || "");
@@ -84,35 +88,48 @@ function showConnError(message) {
 }
 
 $("check").addEventListener("click", async () => {
-  $("check").textContent = "Comprobando…";
+  $("check").textContent = t("checkingNow");
   $("check").disabled = true;
   try {
     const result = await send({ type: "CHECK_NOW" });
-    if (!result.ok) throw new Error(result.error || "No se pudo comprobar.");
+    if (!result.ok) throw new Error(result.error || t("errorCheckNow"));
     await refresh();
   } catch (error) { showError(error.message); }
-  finally { $("check").textContent = "Comprobar ahora"; $("check").disabled = !hasWatch; }
+  finally { $("check").textContent = t("checkNow"); $("check").disabled = !hasWatch; }
 });
 
+const STATUS_KEYS = {
+  connecting: "statusConnecting",
+  connected: "statusConnected",
+  reconnecting: "statusReconnecting",
+  backup: "statusBackup",
+  paused: "statusPaused",
+  idle: "statusIdle",
+  error: "statusError"
+};
+function statusLabel(status) {
+  const key = STATUS_KEYS[String(status || "").toLowerCase()];
+  return key ? t(key) : (status || t("statusLoading"));
+}
 function statusClass(status) {
   const text = String(status || "").toLowerCase();
-  if (text.startsWith("error") || text.includes("no se pudo")) return "status bad";
-  if (text.includes("tiempo real conectado")) return "status good";
-  if (text.includes("conectando") || text.includes("reconectando") || text.includes("revisión")) return "status warn";
+  if (text.startsWith("error")) return "status bad";
+  if (text === "connected") return "status good";
+  if (text === "connecting" || text === "reconnecting" || text === "backup") return "status warn";
   return "status off";
 }
 
 function updateLastCheck() {
   const el = $("last-check");
-  if (!lastCheckAt) { el.textContent = "Sin comprobaciones todavía"; return; }
+  if (!lastCheckAt) { el.textContent = t("footerNoChecks"); return; }
   const seconds = Math.max(0, Math.round((Date.now() - lastCheckAt) / 1000));
-  el.textContent = seconds <= 1 ? "Última comprobación: ahora mismo" : `Última comprobación: hace ${seconds} s`;
+  el.textContent = seconds <= 1 ? t("lastCheckNow") : t("lastCheckAgo", [String(seconds)]);
 }
 
 function formatAlertDate(value) {
   const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "fecha desconocida";
-  return date.toLocaleString("es-ES", {
+  if (Number.isNaN(date.getTime())) return "?";
+  return date.toLocaleString(chrome.i18n.getUILanguage(), {
     day: "2-digit",
     month: "2-digit",
     year: "numeric",
@@ -136,7 +153,7 @@ async function saveSettings() {
   };
   try {
     const result = await send({ type: "UPDATE_SETTINGS", settings: next });
-    if (!result.ok) throw new Error(result.error || "No se pudieron guardar los avisos.");
+    if (!result.ok) throw new Error(result.error || t("errorSaveSettings"));
   } catch (error) { showError(error.message); }
 }
 
@@ -164,7 +181,7 @@ function renderAlerts() {
     .sort((a, b) => a.localeCompare(b, "es"));
   const signature = names.join("|");
   if (itemSelect.dataset.signature !== signature) {
-    itemSelect.innerHTML = '<option value="">Todos los objetos</option>' +
+    itemSelect.innerHTML = `<option value="">${escapeHtml(t("filterAllItems"))}</option>` +
       names.map(name => `<option value="${escapeHtml(name)}">${escapeHtml(name)}</option>`).join("");
     itemSelect.dataset.signature = signature;
   }
@@ -183,23 +200,23 @@ function renderAlerts() {
         <span class="watch-name">${escapeHtml(a.itemName)}</span>
         <div class="alert-top-right">
           <strong>${a.price}p</strong>
-          <button class="alert-remove" data-alert-id="${escapeHtml(a.id || `${a.watchId}:${a.orderId}`)}" title="Quitar del historial">×</button>
+          <button class="alert-remove" data-alert-id="${escapeHtml(a.id || `${a.watchId}:${a.orderId}`)}" title="${escapeHtml(t("alertRemove"))}">×</button>
         </div>
       </div>
-      <div class="alert-meta">${a.type === "sell" ? "Alguien lo vende · puedes comprar" : "Alguien lo compra · puedes vender"} · ${escapeHtml(a.seller)}</div>
-      <div class="alert-meta">Detectada: ${escapeHtml(formatAlertDate(a.alertedAt || a.createdAt))}</div>
-      <div class="alert-meta">Oferta: ${a.price}p · Tu límite: ${a.limit}p</div>
-      <div class="alert-meta"><a href="${escapeHtml(a.url)}" target="_blank">Ver objeto y contactar ↗</a></div>
+      <div class="alert-meta">${a.type === "sell" ? t("alertSell") : t("alertBuy")} · ${escapeHtml(a.seller)}</div>
+      <div class="alert-meta">${t("alertDetected", [escapeHtml(formatAlertDate(a.alertedAt || a.createdAt))])}</div>
+      <div class="alert-meta">${t("alertOffer", [String(a.price), String(a.limit)])}</div>
+      <div class="alert-meta"><a href="${escapeHtml(a.url)}" target="_blank">${escapeHtml(t("alertOpen"))}</a></div>
     </div>`).join("")
     : (lastAlerts.length
-      ? '<p class="empty">No hay alertas con ese filtro.</p>'
-      : '<p class="empty">Aún no hay alertas.</p>');
+      ? `<p class="empty">${escapeHtml(t("alertsFilteredEmpty"))}</p>`
+      : `<p class="empty">${escapeHtml(t("alertsEmpty"))}</p>`);
 
   $("alerts").querySelectorAll("[data-alert-id]").forEach(button => {
     button.addEventListener("click", async () => {
       try {
         const result = await send({ type: "REMOVE_ALERT", id: button.dataset.alertId });
-        if (!result.ok) throw new Error(result.error || "No se pudo borrar la alerta.");
+        if (!result.ok) throw new Error(result.error || t("errorDeleteAlert"));
         await refresh();
       } catch (error) { showError(error.message); }
     });
@@ -217,11 +234,11 @@ $("alert-intent-filter").addEventListener("change", () => {
 
 $("clear-alerts").addEventListener("click", async () => {
   if (!alertCount) return;
-  if (!confirm("¿Vaciar todo el historial de alertas?")) return;
+  if (!confirm(t("confirmClearAlerts"))) return;
   $("clear-alerts").disabled = true;
   try {
     const result = await send({ type: "CLEAR_ALERTS" });
-    if (!result.ok) throw new Error(result.error || "No se pudo limpiar el historial.");
+    if (!result.ok) throw new Error(result.error || t("errorClearHistory"));
     await refresh();
   } catch (error) { showError(error.message); }
   finally { $("clear-alerts").disabled = alertCount === 0; }
@@ -232,22 +249,22 @@ function renderWatches() {
     const editing = w.id === editingWatchId;
     return `
     <div class="watch">
-      <div class="watch-top"><span class="watch-name">${escapeHtml(w.name)}</span><span class="pill ${w.enabled ? "pill-on" : "pill-off"}">${w.enabled ? "Activa" : "Pausada"}</span></div>
-      <div class="watch-meta">${modeLabel(w.intent || (w.mode === "buy" ? "i_buy" : w.mode === "sell" ? "i_sell" : "both"))} · límite: ${w.price}p</div>
+      <div class="watch-top"><span class="watch-name">${escapeHtml(w.name)}</span><span class="pill ${w.enabled ? "pill-on" : "pill-off"}">${w.enabled ? t("pillActive") : t("pillPaused")}</span></div>
+      <div class="watch-meta">${modeLabel(w.intent || (w.mode === "buy" ? "i_buy" : w.mode === "sell" ? "i_sell" : "both"))} · ${t("watchLimit", [String(w.price)])}</div>
       ${editing ? `
       <div class="edit-row">
-        <input type="number" min="1" step="1" data-edit-input="${escapeHtml(w.id)}" value="${escapeHtml(editDraft)}" aria-label="Nuevo precio">
-        <button class="text-button" data-save-edit="${escapeHtml(w.id)}">Guardar</button>
-        <button class="text-button" data-cancel-edit="${escapeHtml(w.id)}">Cancelar</button>
+        <input type="number" min="1" step="1" data-edit-input="${escapeHtml(w.id)}" value="${escapeHtml(editDraft)}" aria-label="${escapeHtml(t("newPrice"))}">
+        <button class="text-button" data-save-edit="${escapeHtml(w.id)}">${escapeHtml(t("save"))}</button>
+        <button class="text-button" data-cancel-edit="${escapeHtml(w.id)}">${escapeHtml(t("cancel"))}</button>
       </div>` : `
       <div class="watch-actions">
-        <button data-toggle="${w.id}">${w.enabled ? "Pausar" : "Reanudar"}</button>
-        <button data-edit="${w.id}">Editar precio</button>
-        <button data-remove="${w.id}">Eliminar</button>
-        <a href="https://warframe.market/es/items/${encodeURIComponent(w.slug)}" target="_blank">Abrir en Market ↗</a>
+        <button data-toggle="${w.id}">${w.enabled ? escapeHtml(t("actionPause")) : escapeHtml(t("actionResume"))}</button>
+        <button data-edit="${w.id}">${escapeHtml(t("actionEditPrice"))}</button>
+        <button data-remove="${w.id}">${escapeHtml(t("actionRemove"))}</button>
+        <a href="https://warframe.market/${encodeURIComponent(SUPPORTED_CATALOG_LANG)}/items/${encodeURIComponent(w.slug)}" target="_blank">${escapeHtml(t("actionOpenMarket"))}</a>
       </div>`}
     </div>`;
-  }).join("") : '<p class="empty">Todavía no vigilas ningún objeto.</p>';
+  }).join("") : `<p class="empty">${escapeHtml(t("watchesEmpty"))}</p>`;
 
   $("watches").querySelectorAll("[data-toggle]").forEach(b => b.addEventListener("click", async () => { await send({ type:"TOGGLE_WATCH", id:b.dataset.toggle }); refresh(); }));
   $("watches").querySelectorAll("[data-remove]").forEach(b => b.addEventListener("click", async () => { await send({ type:"REMOVE_WATCH", id:b.dataset.remove }); refresh(); }));
@@ -277,12 +294,12 @@ async function saveEditPrice() {
   const input = $("watches").querySelector("[data-edit-input]");
   const price = Number(input?.value);
   if (!Number.isInteger(price) || price < 1) {
-    showError("Introduce un precio entero mayor que cero.");
+    showError(t("errorPriceInteger"));
     return;
   }
   try {
     const result = await send({ type: "UPDATE_WATCH_PRICE", id: editingWatchId, price });
-    if (!result.ok) throw new Error(result.error || "No se pudo cambiar el precio.");
+    if (!result.ok) throw new Error(result.error || t("errorUpdatePrice"));
     editingWatchId = null;
     editDraft = "";
     await refresh();
@@ -292,7 +309,7 @@ async function saveEditPrice() {
 
 async function refresh() {
   const state = await send({ type: "GET_STATE" });
-  $("status").textContent = state.status || "Preparado";
+  $("status").textContent = statusLabel(state.status);
   $("status").className = statusClass(state.status);
   showConnError(state.lastError);
   lastCheckAt = Number(state.lastCheck) || 0;

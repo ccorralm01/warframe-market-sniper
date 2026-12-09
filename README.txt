@@ -1,4 +1,4 @@
-WARFRAME MARKET SNIPER — versión 0.3.3
+WFMARKET SNIPER — versión 0.4.0
 
 INSTALACIÓN
 1. Descomprime warframe-market-sniper.zip en una carpeta.
@@ -11,7 +11,7 @@ INSTALACIÓN
 Requisito: Chrome 120 o superior (WebSocket en el service worker y alarmas de 30 s).
 
 USO
-1. Abre el icono de Market Sniper.
+1. Abre el icono de WFMarket Sniper.
 2. Busca un objeto en el catálogo y selecciónalo.
 3. Elige:
    - Comprar: avisa si alguien vende el objeto a tu precio o menos.
@@ -24,10 +24,12 @@ USO
 9. En cada vigilancia, «Editar precio» permite cambiar el límite sin crearla de nuevo. El nuevo precio se aplica al momento.
 
 AJUSTES
-En la sección «Ajustes» del popup puedes activar o desactivar por separado:
+Pulsa el engranaje de la cabecera para entrar en «Ajustes». Allí puedes activar o desactivar por separado:
 - Alerta acústica: pitido al detectar una oferta.
 - Notificaciones de Chrome: aviso visual en el escritorio.
 - Copiar mensaje al portapapeles: guarda automáticamente el mensaje para el chat del juego.
+
+El botón «← Volver» regresa a la vista principal.
 
 El mensaje copiado tiene este formato:
    /w jugador Hi! I want to buy: "Objeto" for 149 platinum. (warframe.market)
@@ -35,6 +37,14 @@ El mensaje copiado tiene este formato:
 - Si es «Vender», dice "I want to sell".
 - Si varias ofertas coinciden a la vez, se copia la mejor: la más barata al comprar y la más cara al vender.
 - Este ajuste viene desactivado por defecto y necesita el permiso `clipboardWrite`.
+- El mensaje se mantiene siempre en inglés, aunque la interfaz esté en otro idioma, porque es el formato que entienden los jugadores en el chat.
+
+IDIOMAS
+- La interfaz está en español e inglés. Chrome elige el idioma según el idioma del navegador.
+- Para añadir otro idioma, crea una carpeta en `_locales` con su código (por ejemplo `fr`, `de` o `pt_BR`).
+- Copia dentro un `messages.json` con las mismas claves que `_locales/en/messages.json` y traduce solo los textos.
+- No hace falta tocar el código: la extensión usará ese idioma automáticamente.
+- El mensaje del portapapeles se deja en inglés a propósito y no debe traducirse.
 
 VIGILANCIAS (MÁXIMO 10)
 - Puedes vigilar hasta 10 objetos a la vez.
@@ -83,10 +93,20 @@ API: https://docs.warframe.market/docs/api/orders/
 Reglas: https://docs.warframe.market/docs/rules/overview/
 WebSockets: https://docs.warframe.market/docs/websockets/subscriptions/
 
-PROTOTIPO
-Esta es una versión corregida del prototipo, no una publicación oficial ni afiliada a Digital Extremes o Warframe Market.
+PROTOTIPO Y CRÉDITOS
+WFMarket Sniper es una extensión no asociada con Digital Extremes.
+Los datos de ofertas los proporciona Warframe Market (https://warframe.market).
+Esta es una versión corregida del prototipo, no una publicación oficial.
 
 CAMBIOS
+Versión 0.4.0:
+- Nuevo nombre: WFMarket Sniper.
+- Interfaz traducida al inglés y al español; Chrome elige el idioma del navegador.
+- Los textos viven en `_locales/<idioma>/messages.json`, así que añadir un idioma es copiar una carpeta.
+- Aviso visible de que la extensión no está asociada con Digital Extremes.
+- Créditos a Warframe Market por los datos de ofertas.
+- El mensaje que se copia al portapapeles se mantiene en inglés.
+
 Versión 0.3.3:
 - Se puede editar el precio de una vigilancia sin eliminarla ni crearla de nuevo.
 - Al guardar el precio se revisan al momento las ofertas publicadas.

@@ -1,0 +1,173 @@
+{
+  "extName": { "message": "WFMarket Sniper" },
+  "extDescription": { "message": "Watch up to 10 items in real time over WebSocket and get alerted only when the price matches." },
+
+  "appName": { "message": "WFMarket Sniper" },
+  "disclaimer": { "message": "WFMarket Sniper is an extension not affiliated with Digital Extremes." },
+  "credits": { "message": "Offer data provided by Warframe Market (warframe.market)." },
+  "appTitle": { "message": "WFMarket Sniper" },
+  "headerSubtitle": { "message": "Real-time price alerts" },
+  "statusLoading": { "message": "Loading…" },
+
+  "settingsTitle": { "message": "Settings" },
+  "settingsSubtitle": { "message": "Sound, notifications and clipboard" },
+  "openSettings": { "message": "Open settings" },
+  "back": { "message": "← Back" },
+  "settingsSound": { "message": "Sound alert" },
+  "settingsNotifications": { "message": "Chrome notifications" },
+  "settingsClipboard": { "message": "Copy message to clipboard" },
+  "settingsClipboardHint": { "message": "When copying is enabled, a message ready for in-game chat is copied automatically." },
+
+  "addTitle": { "message": "Set up a watch" },
+  "searchLabel": { "message": "Search the catalog" },
+  "searchPlaceholder": { "message": "E.g. Arcane Energize, Volt Prime…" },
+  "modeLabel": { "message": "I want to…" },
+  "modeBuy": { "message": "Buy" },
+  "modeSell": { "message": "Sell" },
+  "modeBoth": { "message": "Buy and sell" },
+  "priceLabel": { "message": "Price in platinum" },
+  "addButton": { "message": "Add and check existing offers" },
+  "ruleBuyNoPrice": { "message": "Buy: alerts if someone sells at your limit or less." },
+  "ruleSellNoPrice": { "message": "Sell: alerts if someone buys at your limit or more." },
+  "ruleBuy": {
+    "message": "Buy: alerts if someone sells at $price$p or less.",
+    "placeholders": { "price": { "content": "$1" } }
+  },
+  "ruleSell": {
+    "message": "Sell: alerts if someone buys at $price$p or more.",
+    "placeholders": { "price": { "content": "$1" } }
+  },
+
+  "watchesTitle": { "message": "My watches" },
+  "checkNow": { "message": "Check now" },
+  "checkingNow": { "message": "Checking…" },
+  "watchesEmpty": { "message": "You are not watching any item yet." },
+  "pillActive": { "message": "Active" },
+  "pillPaused": { "message": "Paused" },
+  "actionPause": { "message": "Pause" },
+  "actionResume": { "message": "Resume" },
+  "actionEditPrice": { "message": "Edit price" },
+  "actionRemove": { "message": "Remove" },
+  "actionOpenMarket": { "message": "Open on Market ↗" },
+  "watchLimit": {
+    "message": "limit: $price$p",
+    "placeholders": { "price": { "content": "$1" } }
+  },
+  "save": { "message": "Save" },
+  "cancel": { "message": "Cancel" },
+  "newPrice": { "message": "New price" },
+
+  "alertsTitle": { "message": "Latest alerts" },
+  "clearHistory": { "message": "Clear history" },
+  "filterAllItems": { "message": "All items" },
+  "filterAllModes": { "message": "Buy and sell" },
+  "filterBuy": { "message": "I want to buy" },
+  "filterSell": { "message": "I want to sell" },
+  "alertsEmpty": { "message": "No alerts yet." },
+  "alertsFilteredEmpty": { "message": "No alerts match that filter." },
+  "alertSell": { "message": "Someone sells it · you can buy" },
+  "alertBuy": { "message": "Someone buys it · you can sell" },
+  "alertDetected": {
+    "message": "Detected: $date$",
+    "placeholders": { "date": { "content": "$1" } }
+  },
+  "alertOffer": {
+    "message": "Offer: $price$p · Your limit: $limit$p",
+    "placeholders": { "price": { "content": "$1" }, "limit": { "content": "$2" } }
+  },
+  "alertOpen": { "message": "View item and contact ↗" },
+  "alertRemove": { "message": "Remove from history" },
+
+  "whyTitle": { "message": "Why might there be a short delay?" },
+  "whyNewOrders": { "message": "New offers reach you instantly." },
+  "whyBackup": { "message": "Every 30 seconds the app checks whether an offer's price or seller changed. That is the normal delay." },
+  "whyClosed": { "message": "If you close Chrome or shut down your computer, there are no alerts until you return." },
+  "whyLimits": { "message": "The site limits requests to avoid overload, so it does not poll all the time." },
+
+  "footerNoChecks": { "message": "No checks yet" },
+  "footerRealtime": { "message": "Real time · check every 30 s" },
+
+  "lastCheckNow": { "message": "Last check: just now" },
+  "lastCheckAgo": {
+    "message": "Last check: $seconds$ s ago",
+    "placeholders": { "seconds": { "content": "$1" } }
+  },
+  "confirmClearAlerts": { "message": "Clear the entire alert history?" },
+  "selectedItem": {
+    "message": "Selected: $name$",
+    "placeholders": { "name": { "content": "$1" } }
+  },
+  "noResults": { "message": "No items found." },
+  "errorSelectItem": { "message": "Select an item and enter a whole price greater than zero." },
+  "errorMaxWatches": {
+    "message": "Maximum $max$ watches. Remove one to add another.",
+    "placeholders": { "max": { "content": "$1" } }
+  },
+  "errorAdd": { "message": "Could not add the watch." },
+  "errorClearHistory": { "message": "Could not clear the history." },
+  "errorSaveSettings": { "message": "Could not save the settings." },
+  "errorCheckNow": { "message": "Could not check." },
+  "errorPriceInteger": { "message": "The price must be a whole number greater than zero." },
+  "errorUpdatePrice": { "message": "Could not change the price." },
+  "errorDeleteAlert": { "message": "Could not delete the alert." },
+  "errorUnknownAction": { "message": "Unknown action." },
+
+  "statusConnecting": { "message": "Connecting in real time…" },
+  "statusConnected": { "message": "Real-time connected" },
+  "statusReconnecting": { "message": "Reconnecting in real time…" },
+  "statusBackup": { "message": "Checking every 30 s" },
+  "statusPaused": { "message": "Watches paused" },
+  "statusIdle": { "message": "No active watch" },
+  "statusError": { "message": "Connection error" },
+
+  "errorSocketOpen": {
+    "message": "Could not open the WebSocket: $reason$",
+    "placeholders": { "reason": { "content": "$1" } }
+  },
+  "errorSubscribe": {
+    "message": "Subscription error: $reason$",
+    "placeholders": { "reason": { "content": "$1" } }
+  },
+  "errorSubscriptionRejected": {
+    "message": "Subscription rejected: $reason$",
+    "placeholders": { "reason": { "content": "$1" } }
+  },
+  "warningSchedule": {
+    "message": "Watch created, but the backup check could not be scheduled: $reason$",
+    "placeholders": { "reason": { "content": "$1" } }
+  },
+  "warningInitialCheck": {
+    "message": "Watch created. The first check failed: $reason$",
+    "placeholders": { "reason": { "content": "$1" } }
+  },
+  "errorPriceSavedCheck": {
+    "message": "Price saved, but the check failed: $reason$",
+    "placeholders": { "reason": { "content": "$1" } }
+  },
+  "errorCatalogStatus": {
+    "message": "Warframe Market responded $status$ while loading the catalog.",
+    "placeholders": { "status": { "content": "$1" } }
+  },
+  "errorConnect": {
+    "message": "Could not reach Warframe Market ($reason$).",
+    "placeholders": { "reason": { "content": "$1" } }
+  },
+  "errorQueryItem": {
+    "message": "Could not query $name$ ($status$).",
+    "placeholders": { "name": { "content": "$1" }, "status": { "content": "$2" } }
+  },
+  "reasonTimeout": { "message": "timed out" },
+  "sellerFallback": { "message": "Player" },
+  "notificationTitle": {
+    "message": "$item$: $price$p",
+    "placeholders": { "item": { "content": "$1" }, "price": { "content": "$2" } }
+  },
+  "notificationSell": {
+    "message": "WTS (player SELLS): $price$p; your maximum is $limit$p. $seller$",
+    "placeholders": { "price": { "content": "$1" }, "limit": { "content": "$2" }, "seller": { "content": "$3" } }
+  },
+  "notificationBuy": {
+    "message": "WTB (player BUYS): $price$p; your minimum is $limit$p. $seller$",
+    "placeholders": { "price": { "content": "$1" }, "limit": { "content": "$2" }, "seller": { "content": "$3" } }
+  }
+}

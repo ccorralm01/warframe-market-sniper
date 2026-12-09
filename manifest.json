@@ -1,9 +1,10 @@
 {
   "manifest_version": 3,
-  "name": "Warframe Market Sniper",
-  "version": "0.3.3",
+  "name": "__MSG_extName__",
+  "version": "0.4.0",
   "minimum_chrome_version": "120",
-  "description": "Vigila hasta 10 objetos en tiempo real por WebSocket y avisa solo cuando el precio encaja.",
+  "description": "__MSG_extDescription__",
+  "default_locale": "es",
   "permissions": [
     "storage",
     "alarms",
@@ -19,7 +20,7 @@
     "service_worker": "background.js"
   },
   "action": {
-    "default_title": "Warframe Market Sniper",
+    "default_title": "__MSG_extName__",
     "default_popup": "popup.html",
     "default_icon": {
       "128": "icon.png"

@@ -1,3 +1,5 @@
+importScripts("i18n.js");
+
 const API = "https://api.warframe.market/v2";
 const WS_URL = "wss://ws.warframe.market/socket";
 const WS_PROTOCOL = "wfm";
@@ -23,7 +25,12 @@ const REQUEST_GAP_MS = 350;
 // 20 s mantiene viva la conexión WebSocket y, con ella, el tiempo real.
 const KEEPALIVE_MS = 20000;
 const REQUEST_TIMEOUT_MS = 8000;
-const CLIENT_HEADER = "WarframeMarketSniper/0.3.3";
+const CLIENT_HEADER = "WFMarketSniper/0.4.0";
+
+// Idioma del catálogo de Warframe Market según el idioma de Chrome.
+const SUPPORTED_LANGS = ["en", "es", "fr", "de", "it", "pt", "ru", "pl", "uk", "zh", "ko", "ja", "tr"];
+const UI_LANG = String(chrome.i18n.getUILanguage() || "es").split("-")[0].toLowerCase();
+const CATALOG_LANG = SUPPORTED_LANGS.includes(UI_LANG) ? UI_LANG : "en";
 
 // Ajustes de avisos. Se guardan en chrome.storage.local.
 const DEFAULT_SETTINGS = {
@@ -103,7 +110,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       } else if (message?.type === "ADD_WATCH") {
         const { watches = [] } = await chrome.storage.local.get("watches");
         if (watches.length >= MAX_WATCHES) {
-          sendResponse({ ok: false, error: `Máximo ${MAX_WATCHES} vigilancias. Elimina una para añadir otra.` });
+          sendResponse({ ok: false, error: t("errorMaxWatches", [String(MAX_WATCHES)]) });
           return;
         }
         const watch = message.watch;
@@ -125,7 +132,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         try {
           await syncAlarm(true);
         } catch (error) {
-          warning = `Vigilancia creada, pero no se pudo programar la revisión de respaldo: ${error.message || error}`;
+          warning = t("warningSchedule", [String(error.message || error)]);
         }
         startKeepalive();
         ensureSocket();
@@ -135,7 +142,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         try {
           await checkOneWatch(saved);
         } catch (error) {
-          warning = `${warning ? warning + " " : ""}Vigilancia creada. La primera comprobación falló: ${error.message || error}`;
+          const checkWarning = t("warningInitialCheck", [String(error.message || error)]);
+          warning = warning ? `${warning} ${checkWarning}` : checkWarning;
           await setLastError(error);
         }
         sendResponse({ ok: true, warning });
@@ -151,7 +159,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         } else {
           closeSocket();
           stopKeepalive();
-          await setStatus(hasWatches ? "Vigilancias pausadas" : "Sin vigilancia activa");
+          await setStatus(hasWatches ? "paused" : "idle");
           await setLastError(null);
         }
         sendResponse({ ok: true });
@@ -163,7 +171,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       } else if (message?.type === "UPDATE_WATCH_PRICE") {
         const price = Number(message.price);
         if (!Number.isInteger(price) || price < 1) {
-          sendResponse({ ok: false, error: "El precio debe ser un número entero mayor que cero." });
+          sendResponse({ ok: false, error: t("errorPriceInteger") });
           return;
         }
         const { watches = [] } = await chrome.storage.local.get("watches");
@@ -177,7 +185,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           try {
             await checkOneWatch(watch);
           } catch (error) {
-            warning = `Precio guardado, pero la comprobación falló: ${error.message || error}`;
+            warning = t("errorPriceSavedCheck", [String(error.message || error)]);
             await setLastError(error);
           }
         }
@@ -213,7 +221,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           closeSocket();
           stopKeepalive();
           await syncAlarm(false);
-          await setStatus(hasWatches ? "Vigilancias pausadas" : "Sin vigilancia activa");
+          await setStatus(hasWatches ? "paused" : "idle");
         }
         sendResponse({ ok: true });
       } else if (message?.type === "CHECK_NOW") {
@@ -232,7 +240,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           maxWatches: MAX_WATCHES
         });
       } else {
-        sendResponse({ ok: false, error: "Acción desconocida." });
+        sendResponse({ ok: false, error: t("errorUnknownAction") });
       }
     } catch (error) {
       sendResponse({ ok: false, error: error.message || String(error) });
@@ -285,7 +293,7 @@ async function refreshRuntime() {
   } else {
     closeSocket();
     stopKeepalive();
-    await setStatus(hasWatches ? "Vigilancias pausadas" : "Sin vigilancia activa");
+    await setStatus(hasWatches ? "paused" : "idle");
   }
 }
 
@@ -349,12 +357,13 @@ function ensureSocket() {
   try {
     ws = new WebSocket(WS_URL, WS_PROTOCOL);
   } catch (error) {
-    setStatus(`No se pudo abrir el WebSocket: ${error.message || error}`);
+    setStatus("error");
+    setLastError(new Error(t("errorSocketOpen", [String(error.message || error)])));
     scheduleReconnect();
     return;
   }
   socket = ws;
-  setStatus("Conectando en tiempo real…");
+  setStatus("connecting");
 
   ws.addEventListener("open", () => {
     if (socket !== ws) return;
@@ -367,7 +376,8 @@ function ensureSocket() {
         payload: { platform: PLATFORM, crossplay: CROSSPLAY }
       }));
     } catch (error) {
-      setStatus(`Error al suscribirse: ${error.message || error}`);
+      setStatus("error");
+      setLastError(new Error(t("errorSubscribe", [String(error.message || error)])));
       closeSocket();
       scheduleReconnect();
     }
@@ -381,7 +391,7 @@ function ensureSocket() {
     socket = null;
     subscribeId = null;
     if (activeWatches.length) {
-      setStatus("Reconectando en tiempo real…");
+      setStatus("reconnecting");
       scheduleReconnect();
     }
   });
@@ -456,7 +466,7 @@ function handleSocketMessage(raw) {
   }
 
   if (message.route === `${SUBSCRIBE_ROUTE}:ok`) {
-    setStatus("Tiempo real conectado");
+    setStatus("connected");
     // Al conectar (o reconectar) se recupera lo que pudiera haberse perdido.
     // Si la revisión acaba de hacerse, no se repite la consulta.
     if (activeWatches.length && Date.now() - lastSnapshotAt > 5000) {
@@ -467,9 +477,10 @@ function handleSocketMessage(raw) {
 
   if (message.route === `${SUBSCRIBE_ROUTE}:error`) {
     if (message.payload === "app.errors.alreadySubscribed") {
-      setStatus("Tiempo real conectado");
+      setStatus("connected");
     } else {
-      setLastError(new Error(`Suscripción rechazada: ${message.payload || "desconocido"}`));
+      setStatus("error");
+      setLastError(new Error(t("errorSubscriptionRejected", [String(message.payload || "?")])));
     }
   }
 }
@@ -485,7 +496,7 @@ function enqueueProcess(watch, orders) {
 async function checkNow() {
   await loadActiveWatches();
   if (!activeWatches.length) {
-    await setStatus(hasWatches ? "Vigilancias pausadas" : "Sin vigilancia activa");
+    await setStatus(hasWatches ? "paused" : "idle");
     return;
   }
   ensureSocket();
@@ -497,7 +508,7 @@ async function checkNow() {
     throw error;
   }
   if (!isSocketOpen()) {
-    await setStatus(`Revisión cada ${MAINTENANCE_SECONDS} s`);
+    await setStatus("backup");
   }
 }
 
@@ -507,7 +518,7 @@ async function runMaintenance() {
     closeSocket();
     stopKeepalive();
     await syncAlarm(false);
-    await setStatus(hasWatches ? "Vigilancias pausadas" : "Sin vigilancia activa");
+    await setStatus(hasWatches ? "paused" : "idle");
     return;
   }
   ensureSocket();
@@ -515,7 +526,7 @@ async function runMaintenance() {
   try {
     await checkAllWatches();
     if (!isSocketOpen()) {
-      await setStatus(`Revisión cada ${MAINTENANCE_SECONDS} s`);
+      await setStatus("backup");
     }
   } catch (error) {
     await setLastError(error);
@@ -600,23 +611,23 @@ function pickBestAlert(alerts) {
 }
 
 async function getItems() {
-  const cached = await chrome.storage.local.get(["itemsCache", "itemsCacheAt"]);
-  if (cached.itemsCache && Date.now() - (cached.itemsCacheAt || 0) < 6 * 60 * 60 * 1000) {
+  const cached = await chrome.storage.local.get(["itemsCache", "itemsCacheAt", "itemsCacheLang"]);
+  if (cached.itemsCache && cached.itemsCacheLang === CATALOG_LANG && Date.now() - (cached.itemsCacheAt || 0) < 6 * 60 * 60 * 1000) {
     return cached.itemsCache;
   }
   const response = await fetch(`${API}/items`, {
-    headers: { "Accept": "application/json", "Language": "es", "X-Client": CLIENT_HEADER }
+    headers: { "Accept": "application/json", "Language": CATALOG_LANG, "X-Client": CLIENT_HEADER }
   });
-  if (!response.ok) throw new Error(`Warframe Market respondió ${response.status} al cargar el catálogo.`);
+  if (!response.ok) throw new Error(t("errorCatalogStatus", [String(response.status)]));
   const json = await response.json();
   const raw = Array.isArray(json.data) ? json.data : (Array.isArray(json) ? json : []);
   const items = raw.filter(x => x && x.slug).map(x => ({
     id: x.id,
     slug: x.slug,
-    name: x.i18n?.es?.name || x.i18n?.en?.name || x.slug.replaceAll("_", " "),
+    name: x.i18n?.[CATALOG_LANG]?.name || x.i18n?.en?.name || x.i18n?.es?.name || x.slug.replaceAll("_", " "),
     tradable: x.tradable !== false
   })).filter(x => x.tradable);
-  await chrome.storage.local.set({ itemsCache: items, itemsCacheAt: Date.now() });
+  await chrome.storage.local.set({ itemsCache: items, itemsCacheAt: Date.now(), itemsCacheLang: CATALOG_LANG });
   return items;
 }
 
@@ -627,14 +638,14 @@ async function checkOneWatch(watch) {
   let response;
   try {
     response = await fetch(url, {
-      headers: { "Accept": "application/json", "Language": "es", "X-Client": CLIENT_HEADER },
+      headers: { "Accept": "application/json", "Language": CATALOG_LANG, "X-Client": CLIENT_HEADER },
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
     });
   } catch (error) {
-    const reason = error?.name === "TimeoutError" ? "tiempo de espera agotado" : (error.message || error);
-    throw new Error(`No se pudo contactar con Warframe Market (${reason}).`);
+    const reason = error?.name === "TimeoutError" ? t("reasonTimeout") : String(error.message || error);
+    throw new Error(t("errorConnect", [reason]));
   }
-  if (!response.ok) throw new Error(`No se pudieron consultar ${watch.name} (${response.status}).`);
+  if (!response.ok) throw new Error(t("errorQueryItem", [watch.name, String(response.status)]));
   const json = await response.json();
   const orders = Array.isArray(json.data) ? json.data : [];
   await enqueueProcess(watch, orders);
@@ -685,7 +696,7 @@ async function processOrders(watch, orders) {
       price,
       limit,
       orderId: order.id,
-      seller: order.user?.ingameName || order.user?.slug || "Jugador",
+      seller: order.user?.ingameName || order.user?.slug || t("sellerFallback"),
       status: order.user?.status || "unknown",
       createdAt: order.createdAt || new Date().toISOString(),
       alertedAt: Date.now(),
@@ -704,10 +715,10 @@ async function processOrders(watch, orders) {
         chrome.notifications.create(alert.id, {
           type: "basic",
           iconUrl: "icon.png",
-          title: `${alert.itemName}: ${alert.price}p`,
+          title: t("notificationTitle", [alert.itemName, String(alert.price)]),
           message: alert.type === "sell"
-            ? `WTS (el jugador VENDE): ${alert.price}p; tu máximo es ${alert.limit}p. ${alert.seller}`
-            : `WTB (el jugador COMPRA): ${alert.price}p; tu mínimo es ${alert.limit}p. ${alert.seller}`,
+            ? t("notificationSell", [String(alert.price), String(alert.limit), alert.seller])
+            : t("notificationBuy", [String(alert.price), String(alert.limit), alert.seller]),
           priority: 2
         });
       }

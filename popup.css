@@ -21,7 +21,8 @@
 .alert-remove:hover{color:#ff9292}
 .edit-row{display:flex;align-items:center;gap:8px;margin-top:8px}
 .edit-row input{flex:1;padding:6px 8px;font-size:12px}
-.edit-row .text-button{white-space:nowrap}
+.disclaimer{padding:0 18px 12px;margin:0;color:#758397;font-size:10px}
+.credits a{color:#e4bd5b;text-decoration:none}
 .header-actions{display:flex;align-items:center;gap:6px}
 .icon-button{background:none;border:0;color:#aab6c6;font-size:17px;line-height:1;padding:2px;cursor:pointer}
 .icon-button:hover{color:#e4bd5b}

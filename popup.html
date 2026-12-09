@@ -3,94 +3,98 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Warframe Market Sniper</title>
+  <title>__MSG_appTitle__</title>
   <link rel="stylesheet" href="popup.css">
 </head>
 <body>
   <div id="main-view">
   <header>
-    <div class="brand"><div class="logo">W</div><div><h1>Market Sniper</h1><p>Alertas de precios en tiempo real</p></div></div>
+    <div class="brand"><div class="logo">W</div><div><h1>__MSG_appName__</h1><p>__MSG_headerSubtitle__</p></div></div>
     <div class="header-actions">
-      <span id="status" class="status">Cargando…</span>
-      <button id="open-settings" class="icon-button" title="Ajustes" aria-label="Abrir ajustes">⚙</button>
+      <span id="status" class="status">__MSG_statusLoading__</span>
+      <button id="open-settings" class="icon-button" title="__MSG_openSettings__" aria-label="__MSG_openSettings__">⚙</button>
     </div>
   </header>
   <p id="conn-error" class="conn-error hidden"></p>
 
   <section class="add-card">
-    <h2>Configurar vigilancia</h2>
-    <label for="search">Buscar en el catálogo</label>
-    <input id="search" type="search" placeholder="Ej. Arcane Energize, Volt Prime…" autocomplete="off">
+    <h2>__MSG_addTitle__</h2>
+    <label for="search">__MSG_searchLabel__</label>
+    <input id="search" type="search" placeholder="__MSG_searchPlaceholder__" autocomplete="off">
     <div id="results" class="results"></div>
     <div id="selected" class="selected hidden"></div>
     <div class="fields">
       <div>
-        <label for="mode">Quiero…</label>
+        <label for="mode">__MSG_modeLabel__</label>
         <select id="mode">
-          <option value="i_buy">Comprar</option>
-          <option value="i_sell">Vender</option>
+          <option value="i_buy">__MSG_modeBuy__</option>
+          <option value="i_sell">__MSG_modeSell__</option>
         </select>
       </div>
       <div>
-        <label for="price">Precio en platino</label>
+        <label for="price">__MSG_priceLabel__</label>
         <input id="price" type="number" min="1" step="1" placeholder="100">
       </div>
     </div>
-    <p id="rule" class="hint">Comprar: avisa si alguien vende a tu precio o menos.</p>
-    <button id="add" class="primary" disabled>Añadir y comprobar ofertas existentes</button>
+    <p id="rule" class="hint">__MSG_ruleBuyNoPrice__</p>
+    <button id="add" class="primary" disabled>__MSG_addButton__</button>
     <p id="error" class="error"></p>
   </section>
 
   <section class="watch-section">
-    <div class="section-title"><h2>Mis vigilancias <span id="watch-count" class="count">(0/10)</span></h2><button id="check" class="text-button">Comprobar ahora</button></div>
-    <div id="watches" class="watches"><p class="empty">Todavía no vigilas ningún objeto.</p></div>
+    <div class="section-title"><h2>__MSG_watchesTitle__ <span id="watch-count" class="count">(0/10)</span></h2><button id="check" class="text-button">__MSG_checkNow__</button></div>
+    <div id="watches" class="watches"><p class="empty">__MSG_watchesEmpty__</p></div>
   </section>
 
   <section class="alert-section">
     <div class="section-title">
-      <h2>Últimas alertas</h2>
+      <h2>__MSG_alertsTitle__</h2>
       <div class="section-actions">
         <span id="alert-count" class="count">0</span>
-        <button id="clear-alerts" class="text-button" disabled>Limpiar historial</button>
+        <button id="clear-alerts" class="text-button" disabled>__MSG_clearHistory__</button>
       </div>
     </div>
     <div class="alert-filters">
-      <select id="alert-item-filter" aria-label="Filtrar por objeto"><option value="">Todos los objetos</option></select>
-      <select id="alert-intent-filter" aria-label="Filtrar por modo">
-        <option value="">Comprar y vender</option>
-        <option value="i_buy">Quiero comprar</option>
-        <option value="i_sell">Quiero vender</option>
+      <select id="alert-item-filter" aria-label="__MSG_filterAllItems__"><option value="">__MSG_filterAllItems__</option></select>
+      <select id="alert-intent-filter" aria-label="__MSG_filterAllModes__">
+        <option value="">__MSG_filterAllModes__</option>
+        <option value="i_buy">__MSG_filterBuy__</option>
+        <option value="i_sell">__MSG_filterSell__</option>
       </select>
     </div>
-    <div id="alerts" class="alerts"><p class="empty">Aún no hay alertas.</p></div>
+    <div id="alerts" class="alerts"><p class="empty">__MSG_alertsEmpty__</p></div>
   </section>
 
   <details class="why">
-    <summary>¿Por qué puede haber algo de espera?</summary>
+    <summary>__MSG_whyTitle__</summary>
     <ul>
-      <li>Las ofertas nuevas te llegan <strong>al momento</strong>.</li>
-      <li>Cada <strong>30 segundos</strong> se revisa si cambió el precio o el vendedor de una oferta. Esa es la espera normal.</li>
-      <li>Si cierras Chrome o apagas el ordenador, no hay avisos hasta que vuelvas.</li>
-      <li>La web limita las consultas para no saturarse, así que no se pregunta todo el rato.</li>
+      <li>__MSG_whyNewOrders__</li>
+      <li>__MSG_whyBackup__</li>
+      <li>__MSG_whyClosed__</li>
+      <li>__MSG_whyLimits__</li>
     </ul>
   </details>
 
-  <footer><span id="last-check">Sin comprobaciones todavía</span> · Tiempo real · revisión cada 30 s</footer>
+  <footer><span id="last-check">__MSG_footerNoChecks__</span> · <span>__MSG_footerRealtime__</span></footer>
+  <p class="disclaimer">__MSG_disclaimer__</p>
   </div>
 
   <div id="settings-view" class="hidden">
     <header>
-      <div class="brand"><div class="logo">⚙</div><div><h1>Ajustes</h1><p>Sonido, notificaciones y portapapeles</p></div></div>
-      <button id="close-settings" class="text-button">← Volver</button>
+      <div class="brand"><div class="logo">⚙</div><div><h1>__MSG_settingsTitle__</h1><p>__MSG_settingsSubtitle__</p></div></div>
+      <button id="close-settings" class="text-button">__MSG_back__</button>
     </header>
     <section class="settings-section">
-      <label class="setting"><input type="checkbox" id="sound-enabled" checked> Alerta acústica</label>
-      <label class="setting"><input type="checkbox" id="notifications-enabled" checked> Notificaciones de Chrome</label>
-      <label class="setting"><input type="checkbox" id="clipboard-enabled"> Copiar mensaje al portapapeles</label>
-      <p class="hint">Si activas la copia, se guarda un mensaje listo para el chat del juego: <code>/w jugador Hi! I want to buy: "Objeto" for 100 platinum. (warframe.market)</code></p>
+      <label class="setting"><input type="checkbox" id="sound-enabled" checked> __MSG_settingsSound__</label>
+      <label class="setting"><input type="checkbox" id="notifications-enabled" checked> __MSG_settingsNotifications__</label>
+      <label class="setting"><input type="checkbox" id="clipboard-enabled"> __MSG_settingsClipboard__</label>
+      <p class="hint">__MSG_settingsClipboardHint__</p>
+      <p class="hint"><code>/w jugador Hi! I want to buy: "Objeto" for 100 platinum. (warframe.market)</code></p>
+      <p class="hint credits"><a href="https://warframe.market" target="_blank">__MSG_credits__</a></p>
     </section>
   </div>
 
+  <script src="i18n.js"></script>
   <script src="popup.js"></script>
 </body>
 </html>
