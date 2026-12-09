@@ -25,12 +25,23 @@ const REQUEST_GAP_MS = 350;
 // 20 s mantiene viva la conexión WebSocket y, con ella, el tiempo real.
 const KEEPALIVE_MS = 20000;
 const REQUEST_TIMEOUT_MS = 8000;
-const CLIENT_HEADER = "WFMarketSniper/0.4.0";
+const CLIENT_HEADER = "WFMarketSniper/0.4.1";
 
-// Idioma del catálogo de Warframe Market según el idioma de Chrome.
-const SUPPORTED_LANGS = ["en", "es", "fr", "de", "it", "pt", "ru", "pl", "uk", "zh", "ko", "ja", "tr"];
-const UI_LANG = String(chrome.i18n.getUILanguage() || "es").split("-")[0].toLowerCase();
-const CATALOG_LANG = SUPPORTED_LANGS.includes(UI_LANG) ? UI_LANG : "en";
+// Idioma del catálogo de Warframe Market. Sigue el selector de Ajustes;
+// "auto" usa el idioma de Chrome.
+let CATALOG_LANG = catalogLanguage(chrome.i18n.getUILanguage());
+
+// Carga el idioma guardado antes de responder mensajes o crear avisos.
+const i18nReady = (async () => {
+  try {
+    const { uiLanguage = "auto" } = await chrome.storage.local.get("uiLanguage");
+    await loadI18n(uiLanguage);
+    CATALOG_LANG = catalogLanguage(i18nLanguage);
+  } catch (_) {
+    await loadI18n("auto");
+    CATALOG_LANG = catalogLanguage(i18nLanguage);
+  }
+})();
 
 // Ajustes de avisos. Se guardan en chrome.storage.local.
 const DEFAULT_SETTINGS = {
@@ -51,6 +62,7 @@ let checkInProgress = null;
 let lastSnapshotAt = 0;
 
 chrome.runtime.onInstalled.addListener(async () => {
+  await i18nReady;
   await ensureOffscreen();
   // Limpia la alarma de la versión anterior, que escaneaba cada minuto.
   await chrome.alarms.clear("wfm-price-check");
@@ -86,17 +98,22 @@ chrome.runtime.onInstalled.addListener(async () => {
 });
 
 chrome.runtime.onStartup.addListener(async () => {
+  await i18nReady;
   await ensureOffscreen();
   await refreshRuntime();
 });
 
-chrome.alarms.onAlarm.addListener((alarm) => {
-  if (alarm.name === ALARM) runMaintenance();
+chrome.alarms.onAlarm.addListener(async (alarm) => {
+  if (alarm.name === ALARM) {
+    await i18nReady;
+    runMaintenance();
+  }
 });
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   (async () => {
     try {
+      await i18nReady;
       // Mensajes dirigidos al documento offscreen (sonido y portapapeles).
       if (message?.target === "offscreen") {
         sendResponse({ ok: true });
@@ -231,11 +248,18 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         } catch (error) {
           sendResponse({ ok: false, error: error.message || String(error) });
         }
+      } else if (message?.type === "SET_UI_LANGUAGE") {
+        const language = message.language === "auto" ? "auto" : normalizeLanguage(message.language);
+        await chrome.storage.local.set({ uiLanguage: language });
+        await loadI18n(language);
+        CATALOG_LANG = catalogLanguage(i18nLanguage);
+        sendResponse({ ok: true, language });
       } else if (message?.type === "GET_STATE") {
-        const state = await chrome.storage.local.get(["watches", "alerts", "lastCheck", "status", "lastError", "settings"]);
+        const state = await chrome.storage.local.get(["watches", "alerts", "lastCheck", "status", "lastError", "settings", "uiLanguage"]);
         sendResponse({
           ok: true,
           ...state,
+          uiLanguage: state.uiLanguage || "auto",
           settings: { ...DEFAULT_SETTINGS, ...state.settings },
           maxWatches: MAX_WATCHES
         });

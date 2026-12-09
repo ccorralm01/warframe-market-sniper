@@ -2,7 +2,7 @@ const $ = id => document.getElementById(id);
 
 // Aplica los textos estáticos del HTML usando las traducciones de _locales.
 function applyStaticTranslations() {
-  document.documentElement.lang = chrome.i18n.getUILanguage();
+  document.documentElement.lang = i18nLanguage;
   document.title = t("appTitle");
   document.querySelectorAll("[data-i18n]").forEach(el => {
     el.textContent = t(el.dataset.i18n);
@@ -17,7 +17,7 @@ function applyStaticTranslations() {
     el.setAttribute("aria-label", t(el.dataset.i18nAriaLabel));
   });
 }
-applyStaticTranslations();
+// Las traducciones se aplican al final, después de cargar el idioma guardado.
 
 let selectedItem = null;
 let searchTimer = null;
@@ -33,10 +33,6 @@ let alertIntentFilter = "";
 let lastWatches = [];
 let editingWatchId = null;
 let editDraft = "";
-const SUPPORTED_CATALOG_LANG = (() => {
-  const lang = String(chrome.i18n.getUILanguage() || "en").split("-")[0].toLowerCase();
-  return ["en", "es", "fr", "de", "it", "pt", "ru", "pl", "uk", "zh", "ko", "ja", "tr"].includes(lang) ? lang : "en";
-})();
 
 function send(message) {
   return new Promise((resolve, reject) => chrome.runtime.sendMessage(message, response => {
@@ -149,7 +145,7 @@ function updateLastCheck() {
 function formatAlertDate(value) {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "?";
-  return date.toLocaleString(chrome.i18n.getUILanguage(), {
+  return date.toLocaleString(i18nLanguage, {
     day: "2-digit",
     month: "2-digit",
     year: "numeric",
@@ -181,6 +177,22 @@ for (const id of ["sound-enabled", "notifications-enabled", "clipboard-enabled"]
   $(id).addEventListener("change", saveSettings);
 }
 
+$("ui-language").addEventListener("change", async () => {
+  const language = $("ui-language").value;
+  try {
+    const result = await send({ type: "SET_UI_LANGUAGE", language });
+    if (!result.ok) throw new Error(result.error || t("errorSaveSettings"));
+    await loadI18n(language);
+    applyStaticTranslations();
+    updateRule();
+    showError("");
+    await refresh();
+  } catch (error) {
+    $("ui-language").value = i18nLanguage;
+    showError(error.message);
+  }
+});
+
 $("open-settings").addEventListener("click", () => {
   $("main-view").classList.add("hidden");
   $("settings-view").classList.remove("hidden");
@@ -198,8 +210,8 @@ function alertIntent(alert) {
 function renderAlerts() {
   const itemSelect = $("alert-item-filter");
   const names = [...new Set(lastAlerts.map(a => a.itemName).filter(Boolean))]
-    .sort((a, b) => a.localeCompare(b, "es"));
-  const signature = names.join("|");
+    .sort((a, b) => a.localeCompare(b, i18nLanguage));
+  const signature = i18nLanguage + "|" + names.join("|");
   if (itemSelect.dataset.signature !== signature) {
     itemSelect.innerHTML = `<option value="">${escapeHtml(t("filterAllItems"))}</option>` +
       names.map(name => `<option value="${escapeHtml(name)}">${escapeHtml(name)}</option>`).join("");
@@ -281,7 +293,7 @@ function renderWatches() {
         <button data-toggle="${w.id}">${w.enabled ? escapeHtml(t("actionPause")) : escapeHtml(t("actionResume"))}</button>
         <button data-edit="${w.id}">${escapeHtml(t("actionEditPrice"))}</button>
         <button data-remove="${w.id}">${escapeHtml(t("actionRemove"))}</button>
-        <a href="https://warframe.market/${encodeURIComponent(SUPPORTED_CATALOG_LANG)}/items/${encodeURIComponent(w.slug)}" target="_blank">${escapeHtml(t("actionOpenMarket"))}</a>
+        <a href="https://warframe.market/${encodeURIComponent(catalogLanguage(i18nLanguage))}/items/${encodeURIComponent(w.slug)}" target="_blank">${escapeHtml(t("actionOpenMarket"))}</a>
       </div>`}
     </div>`;
   }).join("") : `<p class="empty">${escapeHtml(t("watchesEmpty"))}</p>`;
@@ -347,6 +359,7 @@ async function refresh() {
   $("check").disabled = !hasWatch;
   $("add").disabled = !selectedItem || atMax;
   $("watch-count").textContent = `(${watchCount}/${maxWatches})`;
+  $("ui-language").value = state.uiLanguage || "auto";
   lastWatches = watches;
   if (!editingWatchId) renderWatches();
   lastAlerts = state.alerts || [];
@@ -354,6 +367,16 @@ async function refresh() {
   renderAlerts();
 }
 
-refresh().catch(error => showError(error.message));
-setInterval(updateLastCheck, 1000);
-setInterval(() => refresh().catch(error => showConnError(error.message)), 5000);
+(async () => {
+  try {
+    const { uiLanguage = "auto" } = await chrome.storage.local.get("uiLanguage");
+    await loadI18n(uiLanguage);
+    applyStaticTranslations();
+    updateRule();
+    await refresh();
+  } catch (error) {
+    showError(error.message);
+  }
+  setInterval(updateLastCheck, 1000);
+  setInterval(() => refresh().catch(error => showConnError(error.message)), 5000);
+})();

@@ -85,6 +85,14 @@
       <button id="close-settings" class="text-button" data-i18n="back"></button>
     </header>
     <section class="settings-section">
+      <label for="ui-language" data-i18n="languageLabel"></label>
+      <select id="ui-language">
+        <option value="auto" data-i18n="languageAuto"></option>
+        <option value="es">Español</option>
+        <option value="en">English</option>
+      </select>
+      <p class="hint" data-i18n="languageHint"></p>
+      <hr class="settings-sep">
       <label class="setting"><input type="checkbox" id="sound-enabled" checked> <span data-i18n="settingsSound"></span></label>
       <label class="setting"><input type="checkbox" id="notifications-enabled" checked> <span data-i18n="settingsNotifications"></span></label>
       <label class="setting"><input type="checkbox" id="clipboard-enabled"> <span data-i18n="settingsClipboard"></span></label>

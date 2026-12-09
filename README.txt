@@ -1,4 +1,4 @@
-WFMARKET SNIPER — versión 0.4.0
+WFMARKET SNIPER — versión 0.4.1
 
 INSTALACIÓN
 1. Descomprime warframe-market-sniper.zip en una carpeta.
@@ -24,7 +24,8 @@ USO
 9. En cada vigilancia, «Editar precio» permite cambiar el límite sin crearla de nuevo. El nuevo precio se aplica al momento.
 
 AJUSTES
-Pulsa el engranaje de la cabecera para entrar en «Ajustes». Allí puedes activar o desactivar por separado:
+Pulsa el engranaje de la cabecera para entrar en «Ajustes». Allí puedes cambiar el idioma y activar o desactivar por separado:
+- Idioma de la interfaz: Automático, Español o English.
 - Alerta acústica: pitido al detectar una oferta.
 - Notificaciones de Chrome: aviso visual en el escritorio.
 - Copiar mensaje al portapapeles: guarda automáticamente el mensaje para el chat del juego.
@@ -40,10 +41,14 @@ El mensaje copiado tiene este formato:
 - El mensaje se mantiene siempre en inglés, aunque la interfaz esté en otro idioma, porque es el formato que entienden los jugadores en el chat.
 
 IDIOMAS
-- La interfaz está en español e inglés. Chrome elige el idioma según el idioma del navegador.
-- Para añadir otro idioma, crea una carpeta en `_locales` con su código (por ejemplo `fr`, `de` o `pt_BR`).
+- La interfaz está en español e inglés.
+- Por defecto está en «Automático»: si Chrome está en español, la extensión se ve en español; en cualquier otro idioma, se ve en inglés.
+- En «Ajustes» puedes cambiarlo a mano a Español o English. La elección se guarda y se aplica al momento.
+- El catálogo y los enlaces a Warframe Market usan el idioma elegido cuando está disponible.
+- Para añadir otro idioma, crea una carpeta en `_locales` con su código (por ejemplo `fr`).
 - Copia dentro un `messages.json` con las mismas claves que `_locales/en/messages.json` y traduce solo los textos.
-- No hace falta tocar el código: la extensión usará ese idioma automáticamente.
+- Para que aparezca en el selector manual, añade una línea `<option value="fr">Français</option>` en `popup.html`.
+- No hace falta tocar la lógica: si el idioma de Chrome coincide con una carpeta existente, «Automático» la usará; si no, usará inglés.
 - El mensaje del portapapeles se deja en inglés a propósito y no debe traducirse.
 
 VIGILANCIAS (MÁXIMO 10)
@@ -99,6 +104,12 @@ Los datos de ofertas los proporciona Warframe Market (https://warframe.market).
 Esta es una versión corregida del prototipo, no una publicación oficial.
 
 CAMBIOS
+Versión 0.4.1:
+- Nuevo selector de idioma en «Ajustes»: Automático, Español o English.
+- «Automático» usa español si Chrome está en español; en cualquier otro caso, inglés.
+- El cambio manual se guarda y se aplica al momento, también en avisos y errores.
+- El catálogo y los enlaces usan el idioma elegido cuando Warframe Market lo admite.
+
 Versión 0.4.0:
 - Nuevo nombre: WFMarket Sniper.
 - Interfaz traducida al inglés y al español; Chrome elige el idioma del navegador.

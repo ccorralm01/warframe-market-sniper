@@ -10,7 +10,10 @@
   "statusLoading": { "message": "Cargando…" },
 
   "settingsTitle": { "message": "Ajustes" },
-  "settingsSubtitle": { "message": "Sonido, notificaciones y portapapeles" },
+  "settingsSubtitle": { "message": "Idioma, sonido, notificaciones y portapapeles" },
+  "languageLabel": { "message": "Idioma de la interfaz" },
+  "languageAuto": { "message": "Automático (español si Chrome está en español; si no, inglés)" },
+  "languageHint": { "message": "El cambio se aplica al momento. El mensaje que se copia al portapapeles sigue en inglés." },
   "openSettings": { "message": "Abrir ajustes" },
   "back": { "message": "← Volver" },
   "settingsSound": { "message": "Alerta acústica" },

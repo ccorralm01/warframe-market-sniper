@@ -10,7 +10,10 @@
   "statusLoading": { "message": "Loading…" },
 
   "settingsTitle": { "message": "Settings" },
-  "settingsSubtitle": { "message": "Sound, notifications and clipboard" },
+  "settingsSubtitle": { "message": "Language, sound, notifications and clipboard" },
+  "languageLabel": { "message": "Interface language" },
+  "languageAuto": { "message": "Automatic (Spanish if Chrome is in Spanish; otherwise English)" },
+  "languageHint": { "message": "The change applies immediately. The message copied to the clipboard stays in English." },
   "openSettings": { "message": "Open settings" },
   "back": { "message": "← Back" },
   "settingsSound": { "message": "Sound alert" },
