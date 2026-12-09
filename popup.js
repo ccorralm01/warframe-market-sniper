@@ -1,4 +1,24 @@
 const $ = id => document.getElementById(id);
+
+// Aplica los textos estáticos del HTML usando las traducciones de _locales.
+function applyStaticTranslations() {
+  document.documentElement.lang = chrome.i18n.getUILanguage();
+  document.title = t("appTitle");
+  document.querySelectorAll("[data-i18n]").forEach(el => {
+    el.textContent = t(el.dataset.i18n);
+  });
+  document.querySelectorAll("[data-i18n-placeholder]").forEach(el => {
+    el.placeholder = t(el.dataset.i18nPlaceholder);
+  });
+  document.querySelectorAll("[data-i18n-title]").forEach(el => {
+    el.title = t(el.dataset.i18nTitle);
+  });
+  document.querySelectorAll("[data-i18n-aria-label]").forEach(el => {
+    el.setAttribute("aria-label", t(el.dataset.i18nAriaLabel));
+  });
+}
+applyStaticTranslations();
+
 let selectedItem = null;
 let searchTimer = null;
 let lastCheckAt = 0;

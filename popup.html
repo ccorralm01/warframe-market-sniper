@@ -3,94 +3,94 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>__MSG_appTitle__</title>
+  <title>WFMarket Sniper</title>
   <link rel="stylesheet" href="popup.css">
 </head>
 <body>
   <div id="main-view">
   <header>
-    <div class="brand"><div class="logo">W</div><div><h1>__MSG_appName__</h1><p>__MSG_headerSubtitle__</p></div></div>
+    <div class="brand"><div class="logo">W</div><div><h1 data-i18n="appName">WFMarket Sniper</h1><p data-i18n="headerSubtitle"></p></div></div>
     <div class="header-actions">
-      <span id="status" class="status">__MSG_statusLoading__</span>
-      <button id="open-settings" class="icon-button" title="__MSG_openSettings__" aria-label="__MSG_openSettings__">⚙</button>
+      <span id="status" class="status" data-i18n="statusLoading">Cargando…</span>
+      <button id="open-settings" class="icon-button" data-i18n-title="openSettings" data-i18n-aria-label="openSettings">⚙</button>
     </div>
   </header>
   <p id="conn-error" class="conn-error hidden"></p>
 
   <section class="add-card">
-    <h2>__MSG_addTitle__</h2>
-    <label for="search">__MSG_searchLabel__</label>
-    <input id="search" type="search" placeholder="__MSG_searchPlaceholder__" autocomplete="off">
+    <h2 data-i18n="addTitle"></h2>
+    <label for="search" data-i18n="searchLabel"></label>
+    <input id="search" type="search" data-i18n-placeholder="searchPlaceholder" autocomplete="off">
     <div id="results" class="results"></div>
     <div id="selected" class="selected hidden"></div>
     <div class="fields">
       <div>
-        <label for="mode">__MSG_modeLabel__</label>
+        <label for="mode" data-i18n="modeLabel"></label>
         <select id="mode">
-          <option value="i_buy">__MSG_modeBuy__</option>
-          <option value="i_sell">__MSG_modeSell__</option>
+          <option value="i_buy" data-i18n="modeBuy"></option>
+          <option value="i_sell" data-i18n="modeSell"></option>
         </select>
       </div>
       <div>
-        <label for="price">__MSG_priceLabel__</label>
+        <label for="price" data-i18n="priceLabel"></label>
         <input id="price" type="number" min="1" step="1" placeholder="100">
       </div>
     </div>
-    <p id="rule" class="hint">__MSG_ruleBuyNoPrice__</p>
-    <button id="add" class="primary" disabled>__MSG_addButton__</button>
+    <p id="rule" class="hint" data-i18n="ruleBuyNoPrice"></p>
+    <button id="add" class="primary" disabled data-i18n="addButton"></button>
     <p id="error" class="error"></p>
   </section>
 
   <section class="watch-section">
-    <div class="section-title"><h2>__MSG_watchesTitle__ <span id="watch-count" class="count">(0/10)</span></h2><button id="check" class="text-button">__MSG_checkNow__</button></div>
-    <div id="watches" class="watches"><p class="empty">__MSG_watchesEmpty__</p></div>
+    <div class="section-title"><h2><span data-i18n="watchesTitle"></span> <span id="watch-count" class="count">(0/10)</span></h2><button id="check" class="text-button" data-i18n="checkNow"></button></div>
+    <div id="watches" class="watches"><p class="empty" data-i18n="watchesEmpty"></p></div>
   </section>
 
   <section class="alert-section">
     <div class="section-title">
-      <h2>__MSG_alertsTitle__</h2>
+      <h2 data-i18n="alertsTitle"></h2>
       <div class="section-actions">
         <span id="alert-count" class="count">0</span>
-        <button id="clear-alerts" class="text-button" disabled>__MSG_clearHistory__</button>
+        <button id="clear-alerts" class="text-button" disabled data-i18n="clearHistory"></button>
       </div>
     </div>
     <div class="alert-filters">
-      <select id="alert-item-filter" aria-label="__MSG_filterAllItems__"><option value="">__MSG_filterAllItems__</option></select>
-      <select id="alert-intent-filter" aria-label="__MSG_filterAllModes__">
-        <option value="">__MSG_filterAllModes__</option>
-        <option value="i_buy">__MSG_filterBuy__</option>
-        <option value="i_sell">__MSG_filterSell__</option>
+      <select id="alert-item-filter" data-i18n-aria-label="filterAllItems"><option value="" data-i18n="filterAllItems"></option></select>
+      <select id="alert-intent-filter" data-i18n-aria-label="filterAllModes">
+        <option value="" data-i18n="filterAllModes"></option>
+        <option value="i_buy" data-i18n="filterBuy"></option>
+        <option value="i_sell" data-i18n="filterSell"></option>
       </select>
     </div>
-    <div id="alerts" class="alerts"><p class="empty">__MSG_alertsEmpty__</p></div>
+    <div id="alerts" class="alerts"><p class="empty" data-i18n="alertsEmpty"></p></div>
   </section>
 
   <details class="why">
-    <summary>__MSG_whyTitle__</summary>
+    <summary data-i18n="whyTitle"></summary>
     <ul>
-      <li>__MSG_whyNewOrders__</li>
-      <li>__MSG_whyBackup__</li>
-      <li>__MSG_whyClosed__</li>
-      <li>__MSG_whyLimits__</li>
+      <li data-i18n="whyNewOrders"></li>
+      <li data-i18n="whyBackup"></li>
+      <li data-i18n="whyClosed"></li>
+      <li data-i18n="whyLimits"></li>
     </ul>
   </details>
 
-  <footer><span id="last-check">__MSG_footerNoChecks__</span> · <span>__MSG_footerRealtime__</span></footer>
-  <p class="disclaimer">__MSG_disclaimer__</p>
+  <footer><span id="last-check" data-i18n="footerNoChecks"></span> · <span data-i18n="footerRealtime"></span></footer>
+  <p class="disclaimer" data-i18n="disclaimer"></p>
   </div>
 
   <div id="settings-view" class="hidden">
     <header>
-      <div class="brand"><div class="logo">⚙</div><div><h1>__MSG_settingsTitle__</h1><p>__MSG_settingsSubtitle__</p></div></div>
-      <button id="close-settings" class="text-button">__MSG_back__</button>
+      <div class="brand"><div class="logo">⚙</div><div><h1 data-i18n="settingsTitle"></h1><p data-i18n="settingsSubtitle"></p></div></div>
+      <button id="close-settings" class="text-button" data-i18n="back"></button>
     </header>
     <section class="settings-section">
-      <label class="setting"><input type="checkbox" id="sound-enabled" checked> __MSG_settingsSound__</label>
-      <label class="setting"><input type="checkbox" id="notifications-enabled" checked> __MSG_settingsNotifications__</label>
-      <label class="setting"><input type="checkbox" id="clipboard-enabled"> __MSG_settingsClipboard__</label>
-      <p class="hint">__MSG_settingsClipboardHint__</p>
+      <label class="setting"><input type="checkbox" id="sound-enabled" checked> <span data-i18n="settingsSound"></span></label>
+      <label class="setting"><input type="checkbox" id="notifications-enabled" checked> <span data-i18n="settingsNotifications"></span></label>
+      <label class="setting"><input type="checkbox" id="clipboard-enabled"> <span data-i18n="settingsClipboard"></span></label>
+      <p class="hint" data-i18n="settingsClipboardHint"></p>
       <p class="hint"><code>/w jugador Hi! I want to buy: "Objeto" for 100 platinum. (warframe.market)</code></p>
-      <p class="hint credits"><a href="https://warframe.market" target="_blank">__MSG_credits__</a></p>
+      <p class="hint credits"><a href="https://warframe.market" target="_blank" data-i18n="credits"></a></p>
     </section>
   </div>
 
