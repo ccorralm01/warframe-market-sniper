@@ -1,4 +1,5 @@
 importScripts("i18n.js");
+importScripts("trade-rules.js");
 
 const API = "https://api.warframe.market/v2";
 const WS_URL = "wss://ws.warframe.market/socket";
@@ -27,7 +28,15 @@ const MANUAL_CHECK_COOLDOWN_MS = 5000;
 // 20 s mantiene viva la conexión WebSocket y, con ella, el tiempo real.
 const KEEPALIVE_MS = 20000;
 const REQUEST_TIMEOUT_MS = 8000;
-const CLIENT_HEADER = "WFMarketSniper/0.4.2";
+const CLIENT_HEADER = "WFMarketSniper/0.5.0";
+// Límites de memoria local para no crecer sin control.
+const MAX_SEEN_ORDERS = 1000;
+const MAX_ALERTS = 100;
+// Sonido propio: como máximo 2 MB de archivo (el data URL ocupa algo más).
+const MAX_CUSTOM_SOUND_DATA_URL = 3_000_000;
+const MAX_CUSTOM_SOUND_NAME = 120;
+const BADGE_COLOR = "#d7a93b";
+const BADGE_TEXT_COLOR = "#171717";
 
 // Idioma del catálogo de Warframe Market. Sigue el selector de Ajustes;
 // "auto" usa el idioma de Chrome.
@@ -49,7 +58,9 @@ const i18nReady = (async () => {
 const DEFAULT_SETTINGS = {
   soundEnabled: true,
   notificationsEnabled: true,
-  clipboardEnabled: false
+  clipboardEnabled: false,
+  customSound: "",
+  customSoundName: ""
 };
 
 let activeWatches = [];
@@ -59,10 +70,9 @@ let subscribeId = null;
 let reconnectAttempts = 0;
 let reconnectTimer = null;
 let keepaliveTimer = null;
-let orderQueue = Promise.resolve();
 let checkInProgress = null;
 let lastSnapshotAt = 0;
-let lastManualCheckAt = 0;
+let stateQueue = Promise.resolve();
 
 chrome.runtime.onInstalled.addListener(async () => {
   await i18nReady;
@@ -77,7 +87,7 @@ chrome.runtime.onInstalled.addListener(async () => {
   if (stored.logicVersion !== 2) {
     watches = watches.map(w => ({
       ...w,
-      intent: w.intent || (w.mode === "buy" ? "i_buy" : w.mode === "sell" ? "i_sell" : "both"),
+      intent: normalizeIntent(w.intent || w.mode) || "both",
       mode: undefined
     }));
     await chrome.storage.local.set({
@@ -94,7 +104,7 @@ chrome.runtime.onInstalled.addListener(async () => {
       .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))
       .slice(0, MAX_WATCHES);
     await chrome.storage.local.set({ watches });
-    await pruneWatchData();
+    await enqueueState(() => pruneWatchData(watches));
   }
 
   await refreshRuntime();
@@ -107,9 +117,12 @@ chrome.runtime.onStartup.addListener(async () => {
 });
 
 chrome.alarms.onAlarm.addListener(async (alarm) => {
-  if (alarm.name === ALARM) {
+  if (alarm.name !== ALARM) return;
+  try {
     await i18nReady;
-    runMaintenance();
+    await runMaintenance();
+  } catch (error) {
+    await setLastError(error);
   }
 });
 
@@ -128,25 +141,50 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         const matches = !q ? [] : items.filter(item => item.name.toLocaleLowerCase().includes(q)).slice(0, 15);
         sendResponse({ ok: true, items: matches });
       } else if (message?.type === "ADD_WATCH") {
-        const { watches = [] } = await chrome.storage.local.get("watches");
-        if (watches.length >= MAX_WATCHES) {
+        const input = message.watch;
+        const slug = String(input?.slug || "").trim();
+        const name = String(input?.name || "").trim();
+        const price = Number(input?.price);
+        const intent = normalizeIntent(input?.intent || input?.mode);
+        const itemId = String(input?.itemId || input?.id || "").trim();
+        if (!input || typeof input !== "object" || !slug || !name || !itemId ||
+            !Number.isInteger(price) || price < 1 || !intent) {
+          sendResponse({ ok: false, error: t("errorInvalidWatch") });
+          return;
+        }
+
+        const outcome = await enqueueState(async () => {
+          const { watches = [] } = await chrome.storage.local.get("watches");
+          if (watches.length >= MAX_WATCHES) return { kind: "max" };
+          const duplicate = watches.some(w =>
+            ((w.itemId && String(w.itemId) === itemId) || (!w.itemId && String(w.slug || "") === slug)) &&
+            (normalizeIntent(w.intent || w.mode) || "both") === intent
+          );
+          if (duplicate) return { kind: "duplicate" };
+          const saved = {
+            itemId,
+            slug,
+            name,
+            intent,
+            price,
+            id: crypto.randomUUID(),
+            enabled: true,
+            createdAt: Date.now()
+          };
+          await chrome.storage.local.set({ watches: [...watches, saved] });
+          return { kind: "added", saved };
+        });
+
+        if (outcome.kind === "max") {
           sendResponse({ ok: false, error: t("errorMaxWatches", [String(MAX_WATCHES)]) });
           return;
         }
-        const watch = message.watch;
-        // "both" ya no se ofrece en la interfaz, pero se acepta por compatibilidad.
-        const requestedIntent = watch.intent || (watch.mode === "buy" ? "i_buy" : "i_sell");
-        const saved = {
-          ...watch,
-          // El catálogo usa "id" para el ID de Warframe Market, pero la
-          // vigilancia necesita su propio ID. Guardamos ambos.
-          itemId: watch.itemId || watch.id,
-          intent: requestedIntent,
-          id: crypto.randomUUID(),
-          enabled: true,
-          createdAt: Date.now()
-        };
-        await chrome.storage.local.set({ watches: [...watches, saved] });
+        if (outcome.kind === "duplicate") {
+          sendResponse({ ok: true, warning: t("warningDuplicateWatch") });
+          return;
+        }
+
+        const saved = outcome.saved;
         await loadActiveWatches();
         let warning = "";
         try {
@@ -161,6 +199,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         // hacer que la interfaz informe erróneamente de que no se creó.
         try {
           await checkOneWatch(saved);
+          await markCheckSuccess();
         } catch (error) {
           const checkWarning = t("warningInitialCheck", [String(error.message || error)]);
           warning = warning ? `${warning} ${checkWarning}` : checkWarning;
@@ -168,11 +207,18 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         }
         sendResponse({ ok: true, warning });
       } else if (message?.type === "REMOVE_WATCH") {
-        const { watches = [] } = await chrome.storage.local.get("watches");
-        await chrome.storage.local.set({ watches: watches.filter(w => w.id !== message.id) });
-        await pruneWatchData();
+        await enqueueState(async () => {
+          const { watches = [] } = await chrome.storage.local.get("watches");
+          const next = watches.filter(w => w.id !== message.id);
+          await chrome.storage.local.set({ watches: next });
+          await pruneWatchData(next);
+        });
         await loadActiveWatches();
-        await syncAlarm(activeWatches.length > 0);
+        try {
+          await syncAlarm(activeWatches.length > 0);
+        } catch (error) {
+          await setLastError(error);
+        }
         if (activeWatches.length) {
           ensureSocket();
           startKeepalive();
@@ -186,7 +232,12 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       } else if (message?.type === "CLEAR_ALERTS") {
         // Solo borra el historial; seenOrders se conserva para no volver a
         // notificar las mismas órdenes ya vistas.
-        await chrome.storage.local.set({ alerts: [] });
+        await enqueueState(() => chrome.storage.local.set({ alerts: [], unreadAlerts: 0 }));
+        await updateBadge(0);
+        sendResponse({ ok: true });
+      } else if (message?.type === "MARK_ALERTS_READ") {
+        await enqueueState(() => chrome.storage.local.set({ unreadAlerts: 0 }));
+        await updateBadge(0);
         sendResponse({ ok: true });
       } else if (message?.type === "UPDATE_WATCH_PRICE") {
         const price = Number(message.price);
@@ -194,9 +245,18 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           sendResponse({ ok: false, error: t("errorPriceInteger") });
           return;
         }
-        const { watches = [] } = await chrome.storage.local.get("watches");
-        const next = watches.map(w => w.id === message.id ? { ...w, price } : w);
-        await chrome.storage.local.set({ watches: next });
+        const updated = await enqueueState(async () => {
+          const { watches = [] } = await chrome.storage.local.get("watches");
+          const existing = watches.find(w => w.id === message.id);
+          if (!existing) return null;
+          const next = watches.map(w => w.id === message.id ? { ...w, price } : w);
+          await chrome.storage.local.set({ watches: next });
+          return { ...existing, price };
+        });
+        if (!updated) {
+          sendResponse({ ok: false, error: t("errorWatchNotFound") });
+          return;
+        }
         await loadActiveWatches();
         let warning = "";
         const watch = activeWatches.find(w => w.id === message.id);
@@ -204,6 +264,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           // Aplica el nuevo precio de inmediato sobre las ofertas ya publicadas.
           try {
             await checkOneWatch(watch);
+            await markCheckSuccess();
           } catch (error) {
             warning = t("errorPriceSavedCheck", [String(error.message || error)]);
             await setLastError(error);
@@ -213,39 +274,84 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       } else if (message?.type === "REMOVE_ALERT") {
         // Borra una alerta concreta del historial. No toca seenOrders, así que
         // esa misma orden no volverá a notificarse.
-        const { alerts = [] } = await chrome.storage.local.get("alerts");
-        const alertId = item => item.id || `${item.watchId}:${item.orderId}`;
-        await chrome.storage.local.set({
-          alerts: alerts.filter(a => alertId(a) !== message.id)
+        await enqueueState(async () => {
+          const { alerts = [] } = await chrome.storage.local.get("alerts");
+          const alertId = item => item.id || alertKey(item.watchId, item.orderId);
+          await chrome.storage.local.set({
+            alerts: alerts.filter(a => alertId(a) !== message.id)
+          });
         });
         sendResponse({ ok: true });
       } else if (message?.type === "UPDATE_SETTINGS") {
-        const { settings = {} } = await chrome.storage.local.get("settings");
-        const next = { ...DEFAULT_SETTINGS, ...settings };
-        const incoming = message.settings || message;
-        for (const key of Object.keys(DEFAULT_SETTINGS)) {
-          if (typeof incoming[key] === "boolean") next[key] = incoming[key];
+        // También pasa por la cola: dos cambios rápidos de ajustes no deben
+        // pisarse entre sí (por ejemplo, elegir sonido y marcar una casilla).
+        const outcome = await enqueueState(async () => {
+          const { settings = {} } = await chrome.storage.local.get("settings");
+          const next = { ...DEFAULT_SETTINGS, ...settings };
+          const incoming = message.settings || message;
+          for (const key of ["soundEnabled", "notificationsEnabled", "clipboardEnabled"]) {
+            if (typeof incoming[key] === "boolean") next[key] = incoming[key];
+          }
+          if (incoming.customSound !== undefined || incoming.customSoundName !== undefined) {
+            const sound = incoming.customSound !== undefined ? incoming.customSound : next.customSound;
+            if (typeof sound !== "string" || (sound && !/^data:audio\/[a-z0-9.+-]+;base64,/i.test(sound))) {
+              return { ok: false, error: t("errorSoundType") };
+            }
+            if (sound.length > MAX_CUSTOM_SOUND_DATA_URL) {
+              return { ok: false, error: t("errorSoundSize") };
+            }
+            next.customSound = sound;
+            if (incoming.customSoundName !== undefined) {
+              if (typeof incoming.customSoundName !== "string") {
+                return { ok: false, error: t("errorInvalidRequest") };
+              }
+              next.customSoundName = incoming.customSoundName.slice(0, MAX_CUSTOM_SOUND_NAME);
+            }
+            if (!sound) next.customSoundName = "";
+          }
+          await chrome.storage.local.set({ settings: next });
+          return { ok: true, settings: publicSettings(next) };
+        });
+        sendResponse(outcome);
+      } else if (message?.type === "PREVIEW_SOUND") {
+        try {
+          const settings = await getSettings();
+          if (!(await playAlertSound(settings.customSound))) {
+            throw new Error(t("errorPreviewSound"));
+          }
+          sendResponse({ ok: true });
+        } catch (error) {
+          sendResponse({ ok: false, error: error.message || String(error) });
         }
-        await chrome.storage.local.set({ settings: next });
-        sendResponse({ ok: true, settings: next });
       } else if (message?.type === "TOGGLE_WATCH") {
-        const { watches = [] } = await chrome.storage.local.get("watches");
-        const next = watches.map(w => w.id === message.id ? { ...w, enabled: !w.enabled } : w);
-        await chrome.storage.local.set({ watches: next });
+        await enqueueState(async () => {
+          const { watches = [] } = await chrome.storage.local.get("watches");
+          const next = watches.map(w => w.id === message.id ? { ...w, enabled: !w.enabled } : w);
+          await chrome.storage.local.set({ watches: next });
+        });
         await loadActiveWatches();
         if (activeWatches.length) {
           ensureSocket();
           startKeepalive();
-          await syncAlarm(true);
+          try {
+            await syncAlarm(true);
+          } catch (error) {
+            await setLastError(error);
+          }
         } else {
           closeSocket();
           stopKeepalive();
-          await syncAlarm(false);
+          try {
+            await syncAlarm(false);
+          } catch (error) {
+            await setLastError(error);
+          }
           await setStatus(hasWatches ? "paused" : "idle");
         }
         sendResponse({ ok: true });
       } else if (message?.type === "CHECK_NOW") {
-        const remaining = MANUAL_CHECK_COOLDOWN_MS - (Date.now() - lastManualCheckAt);
+        const { lastManualCheckAt = 0 } = await chrome.storage.local.get("lastManualCheckAt");
+        const remaining = MANUAL_CHECK_COOLDOWN_MS - (Date.now() - (Number(lastManualCheckAt) || 0));
         if (remaining > 0) {
           sendResponse({
             ok: false,
@@ -254,7 +360,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           });
           return;
         }
-        lastManualCheckAt = Date.now();
+        await chrome.storage.local.set({ lastManualCheckAt: Date.now() });
         try {
           await checkNow();
           sendResponse({ ok: true });
@@ -262,7 +368,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           sendResponse({ ok: false, error: error.message || String(error) });
         } finally {
           // La espera empieza cuando termina la comprobación.
-          lastManualCheckAt = Date.now();
+          await chrome.storage.local.set({ lastManualCheckAt: Date.now() });
         }
       } else if (message?.type === "SET_UI_LANGUAGE") {
         const language = message.language === "auto" ? "auto" : normalizeLanguage(message.language);
@@ -271,12 +377,13 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         CATALOG_LANG = catalogLanguage(i18nLanguage);
         sendResponse({ ok: true, language });
       } else if (message?.type === "GET_STATE") {
-        const state = await chrome.storage.local.get(["watches", "alerts", "lastCheck", "status", "lastError", "settings", "uiLanguage"]);
+        const state = await chrome.storage.local.get(["watches", "alerts", "unreadAlerts", "lastCheck", "status", "lastError", "settings", "uiLanguage", "lastManualCheckAt"]);
         sendResponse({
           ok: true,
           ...state,
           uiLanguage: state.uiLanguage || "auto",
-          settings: { ...DEFAULT_SETTINGS, ...state.settings },
+          lastManualCheckAt: Number(state.lastManualCheckAt) || 0,
+          settings: publicSettings(state.settings),
           maxWatches: MAX_WATCHES
         });
       } else {
@@ -297,13 +404,67 @@ async function setLastError(error) {
   await chrome.storage.local.set({ lastError: error ? String(error.message || error) : "" });
 }
 
+async function markCheckSuccess() {
+  await chrome.storage.local.set({ lastCheck: Date.now(), lastError: "" });
+}
+
+// Aviso sobre el icono de la barra: número de alertas nuevas sin leer.
+async function updateBadge(count) {
+  const action = chrome.action;
+  if (!action?.setBadgeText) return;
+  const value = Math.max(0, Number(count) || 0);
+  const text = value > 99 ? "99+" : (value > 0 ? String(value) : "");
+  try {
+    await action.setBadgeText({ text });
+    if (value > 0) {
+      await action.setBadgeBackgroundColor({ color: BADGE_COLOR });
+      if (action.setBadgeTextColor) await action.setBadgeTextColor({ color: BADGE_TEXT_COLOR });
+    }
+  } catch (error) {
+    console.warn("WFMarket Sniper: no se pudo actualizar el aviso del icono", error);
+  }
+}
+
+async function refreshBadge() {
+  const { unreadAlerts = 0 } = await chrome.storage.local.get("unreadAlerts");
+  await updateBadge(Number(unreadAlerts) || 0);
+}
+
 async function getSettings() {
   const { settings = {} } = await chrome.storage.local.get("settings");
   return { ...DEFAULT_SETTINGS, ...settings };
 }
 
+// Los ajustes que viajan al popup no incluyen el data URL del sonido:
+// puede ocupar varios MB y no hace falta para dibujar la interfaz.
+function publicSettings(settings) {
+  const merged = { ...DEFAULT_SETTINGS, ...settings };
+  return {
+    soundEnabled: merged.soundEnabled,
+    notificationsEnabled: merged.notificationsEnabled,
+    clipboardEnabled: merged.clipboardEnabled,
+    customSoundName: merged.customSoundName || "",
+    hasCustomSound: Boolean(merged.customSound)
+  };
+}
+
 function delay(ms) {
   return new Promise(resolve => setTimeout(resolve, ms));
+}
+
+// Todas las escrituras que dependen de una lectura previa (vigilancias,
+// alertas y seenOrders) pasan por esta cola. Así dos eventos simultáneos no
+// pueden pisarse y perder datos.
+function enqueueState(task) {
+  const run = stateQueue.then(task);
+  stateQueue = run.catch(error => {
+    console.error("WFMarket Sniper: operación de estado fallida", error);
+  });
+  return run;
+}
+
+function enqueueProcess(watch, orders) {
+  return enqueueState(() => processOrders(watch, orders));
 }
 
 // La alarma existe mientras haya alguna vigilancia activa. Es la red de
@@ -327,6 +488,7 @@ async function syncAlarm(active) {
 async function refreshRuntime() {
   await loadActiveWatches();
   await syncAlarm(activeWatches.length > 0);
+  await refreshBadge();
   if (activeWatches.length) {
     ensureSocket();
     startKeepalive();
@@ -341,7 +503,7 @@ async function loadActiveWatches() {
   const { watches = [] } = await chrome.storage.local.get("watches");
   hasWatches = watches.length > 0;
   const resolved = [];
-  for (const watch of watches.filter(w => w.enabled)) {
+  for (const watch of watches.filter(w => w.enabled !== false)) {
     resolved.push(watch.itemId ? watch : await resolveItemId(watch));
   }
   activeWatches = resolved;
@@ -368,8 +530,9 @@ async function resolveItemId(watch) {
 }
 
 // Limpia alertas e historial de órdenes de vigilancias que ya no existen.
-async function pruneWatchData() {
-  const { watches = [], seenOrders = {}, alerts = [] } = await chrome.storage.local.get(["watches", "seenOrders", "alerts"]);
+// Debe llamarse dentro de enqueueState junto con la escritura de "watches".
+async function pruneWatchData(watches) {
+  const { seenOrders = {}, alerts = [] } = await chrome.storage.local.get(["seenOrders", "alerts"]);
   const ids = new Set(watches.map(w => w.id));
   const nextSeen = {};
   for (const [id, list] of Object.entries(seenOrders)) {
@@ -485,7 +648,8 @@ function handleSocketMessage(raw) {
   let message;
   try {
     message = JSON.parse(raw);
-  } catch (_) {
+  } catch (error) {
+    console.warn("WFMarket Sniper: mensaje WebSocket no válido", error);
     return;
   }
   if (!message || typeof message.route !== "string") return;
@@ -527,11 +691,7 @@ function handleSocketMessage(raw) {
 
 // Serializa el procesado de órdenes para que la foto HTTP y los eventos
 // WebSocket no compitan al leer/escribir seenOrders y alerts.
-function enqueueProcess(watch, orders) {
-  const run = orderQueue.then(() => processOrders(watch, orders));
-  orderQueue = run.catch(error => setLastError(error));
-  return run;
-}
+// (La implementación vive junto a enqueueState, más arriba.)
 
 async function checkNow() {
   await loadActiveWatches();
@@ -593,62 +753,66 @@ async function doCheckAllWatches() {
       await setLastError(error);
     }
   }
+  await chrome.storage.local.set({ lastCheck: Date.now() });
   if (firstError) throw firstError;
+  // Solo se limpia el error cuando toda la ronda ha ido bien.
+  await setLastError(null);
 }
 
 async function ensureOffscreen() {
-  if (!chrome.offscreen) return;
-  const exists = await chrome.offscreen.hasDocument?.();
-  if (!exists) {
+  if (!chrome.offscreen) return false;
+  try {
+    if (await chrome.offscreen.hasDocument?.()) return true;
+  } catch (error) {
+    console.warn("WFMarket Sniper: no se pudo comprobar el documento offscreen", error);
+  }
+  try {
+    await chrome.offscreen.createDocument({
+      url: "offscreen.html",
+      reasons: ["AUDIO_PLAYBACK", "CLIPBOARD"],
+      justification: "Reproducir un aviso sonoro y copiar el mensaje de la oferta al portapapeles."
+    });
+    return true;
+  } catch (error) {
+    // Puede existir ya por una carrera de inicialización.
     try {
-      await chrome.offscreen.createDocument({
-        url: "offscreen.html",
-        reasons: ["AUDIO_PLAYBACK", "CLIPBOARD"],
-        justification: "Reproducir un aviso sonoro y copiar el mensaje de la oferta al portapapeles."
-      });
-    } catch (e) {
-      // Puede existir ya por una carrera de inicialización.
+      if (await chrome.offscreen.hasDocument?.()) return true;
+    } catch (checkError) {
+      console.warn("WFMarket Sniper: no se pudo comprobar el documento offscreen", checkError);
     }
+    console.warn("WFMarket Sniper: no se pudo crear el documento offscreen", error);
+    return false;
   }
 }
 
 function sendToOffscreen(message) {
   try {
     const pending = chrome.runtime.sendMessage(message);
-    if (pending && typeof pending.catch === "function") pending.catch(() => {});
-  } catch (_) {
-    // El documento offscreen aún no está listo; no hay nada más que hacer.
+    if (pending && typeof pending.catch === "function") {
+      pending.catch(error => console.warn("WFMarket Sniper: fallo al hablar con offscreen", error));
+    }
+  } catch (error) {
+    console.warn("WFMarket Sniper: fallo al hablar con offscreen", error);
   }
 }
 
-async function playAlertSound() {
-  await ensureOffscreen();
-  sendToOffscreen({ target: "offscreen", type: "PLAY_SOUND" });
+async function playAlertSound(soundDataUrl) {
+  if (!(await ensureOffscreen())) return false;
+  const sound = typeof soundDataUrl === "string" && /^data:audio\/[a-z0-9.+-]+;base64,/i.test(soundDataUrl)
+    ? soundDataUrl
+    : "";
+  sendToOffscreen({ target: "offscreen", type: "PLAY_SOUND", sound });
+  return true;
 }
 
 async function copyToClipboard(text) {
   if (!text) return;
-  await ensureOffscreen();
+  if (!(await ensureOffscreen())) return;
   sendToOffscreen({ target: "offscreen", type: "COPY_TEXT", text });
 }
 
-// Mensaje listo para pegar en el chat del juego.
-// Si la oferta es de venta (type "sell"), nosotros queremos comprar; y al revés.
-function buildWhisper(alert) {
-  const action = alert.type === "sell" ? "buy" : "sell";
-  return `/w ${alert.seller} Hi! I want to ${action}: "${alert.itemName}" for ${alert.price} platinum. (warframe.market)`;
-}
-
-// Si varias ofertas coinciden a la vez, se elige la mejor para el portapapeles:
-// la más barata si compramos y la más cara si vendemos.
-function pickBestAlert(alerts) {
-  return alerts.reduce((best, alert) => {
-    if (!best) return alert;
-    if (best.type !== alert.type) return best;
-    if (alert.type === "sell") return alert.price < best.price ? alert : best;
-    return alert.price > best.price ? alert : best;
-  }, null);
-}
+// El mensaje para el chat y la elección de la mejor oferta viven en
+// trade-rules.js, junto al resto de reglas de negocio.
 
 async function getItems() {
   const cached = await chrome.storage.local.get(["itemsCache", "itemsCacheAt", "itemsCacheLang"]);
@@ -660,11 +824,12 @@ async function getItems() {
   });
   if (!response.ok) throw new Error(t("errorCatalogStatus", [String(response.status)]));
   const json = await response.json();
-  const raw = Array.isArray(json.data) ? json.data : (Array.isArray(json) ? json : []);
-  const items = raw.filter(x => x && x.slug).map(x => ({
-    id: x.id,
-    slug: x.slug,
-    name: x.i18n?.[CATALOG_LANG]?.name || x.i18n?.en?.name || x.i18n?.es?.name || x.slug.replaceAll("_", " "),
+  const raw = Array.isArray(json?.data) ? json.data : (Array.isArray(json) ? json : null);
+  if (!raw) throw new Error(t("errorUnexpectedResponse"));
+  const items = raw.filter(x => x && typeof x === "object" && x.slug && x.id).map(x => ({
+    id: String(x.id),
+    slug: String(x.slug),
+    name: String(x.i18n?.[CATALOG_LANG]?.name || x.i18n?.en?.name || x.i18n?.es?.name || String(x.slug).replaceAll("_", " ")),
     tradable: x.tradable !== false
   })).filter(x => x.tradable);
   await chrome.storage.local.set({ itemsCache: items, itemsCacheAt: Date.now(), itemsCacheLang: CATALOG_LANG });
@@ -686,73 +851,90 @@ async function checkOneWatch(watch) {
     throw new Error(t("errorConnect", [reason]));
   }
   if (!response.ok) throw new Error(t("errorQueryItem", [watch.name, String(response.status)]));
-  const json = await response.json();
-  const orders = Array.isArray(json.data) ? json.data : [];
+  let json;
+  try {
+    json = await response.json();
+  } catch (error) {
+    throw new Error(t("errorUnexpectedResponse"));
+  }
+  const orders = Array.isArray(json?.data) ? json.data : null;
+  if (!orders) throw new Error(t("errorUnexpectedResponse"));
   await enqueueProcess(watch, orders);
-  await chrome.storage.local.set({ lastCheck: Date.now(), lastError: "" });
 }
 
 async function processOrders(watch, orders) {
-  // Si la vigilancia se eliminó o pausó mientras había órdenes en cola, se descartan.
-  if (!activeWatches.some(w => w.id === watch.id)) return;
-  const { seenOrders = {}, alerts = [] } = await chrome.storage.local.get(["seenOrders", "alerts"]);
-  const seen = new Set(seenOrders[watch.id] || []);
+  if (!Array.isArray(orders)) return;
+  // Lee la vigilancia actual de storage: si se editó, pausó o eliminó mientras
+  // las órdenes estaban en cola, se usa siempre la versión más reciente.
+  const { watches = [], seenOrders = {}, alerts = [], unreadAlerts = 0 } = await chrome.storage.local.get(["watches", "seenOrders", "alerts", "unreadAlerts"]);
+  const current = watches.find(w => w.id === watch.id && w.enabled !== false);
+  if (!current) return;
+  const intent = normalizeIntent(current.intent || current.mode) || "both";
+  const ruleWatch = { ...current, intent };
+  const seen = new Set(seenOrders[current.id] || []);
   const matches = [];
 
   for (const order of orders) {
-    const type = String(order.type || "").toLowerCase();
-    const price = Number(order.platinum);
-    const limit = Number(watch.price);
-    // Warframe Market v2: type="sell" means this player sells (WTS);
-    // type="buy" means this player buys (WTB).
-    // Only "ingame" corresponds to the requested "Online in game" status.
-    const userStatus = String(order.user?.status || "").toLowerCase();
-    if (!order.id || !Number.isFinite(price) || !Number.isFinite(limit) || userStatus !== "ingame") continue;
-
-    // Express the rule from OUR point of view, not the other player's:
-    // i_buy: we want to buy -> match their SELL/WTS order at or below our max.
-    // i_sell: we want to sell -> match their BUY/WTB order at or above our min.
-    const isMatch =
-      (watch.intent === "i_buy" && type === "sell" && price <= limit) ||
-      (watch.intent === "i_sell" && type === "buy" && price >= limit) ||
-      (watch.intent === "both" && (
-        (type === "sell" && price <= limit) ||
-        (type === "buy" && price >= limit)
-      ));
-
-    if (!isMatch || seen.has(order.id)) continue;
-    seen.add(order.id);
-    matches.push({ order, type, price, limit });
+    const match = matchesOrder(ruleWatch, order);
+    if (!match || seen.has(match.orderId)) continue;
+    seen.add(match.orderId);
+    matches.push({ order, ...match });
   }
 
-  seenOrders[watch.id] = Array.from(seen).slice(-1000);
-  if (matches.length) {
-    const freshAlerts = matches.map(({ order, type, price, limit }) => ({
-      id: `${watch.id}:${order.id}`,
-      watchId: watch.id,
-      itemName: watch.name,
-      intent: watch.intent,
-      type,
-      price,
-      limit,
-      orderId: order.id,
-      seller: order.user?.ingameName || order.user?.slug || t("sellerFallback"),
-      status: order.user?.status || "unknown",
-      createdAt: order.createdAt || new Date().toISOString(),
-      alertedAt: Date.now(),
-      url: `https://warframe.market/es/items/${encodeURIComponent(watch.slug)}`
-    }));
-    const best = pickBestAlert(freshAlerts);
-    const merged = [...freshAlerts.reverse(), ...alerts].slice(0, 100);
-    await chrome.storage.local.set({ seenOrders, alerts: merged });
+  seenOrders[current.id] = Array.from(seen).slice(-MAX_SEEN_ORDERS);
+  if (!matches.length) {
+    await chrome.storage.local.set({ seenOrders });
+    return;
+  }
 
-    const settings = await getSettings();
-    // Sonido único: un solo aviso aunque coincidan varias órdenes.
-    if (settings.soundEnabled) await playAlertSound();
-    if (settings.clipboardEnabled && best) await copyToClipboard(buildWhisper(best));
-    if (settings.notificationsEnabled) {
-      for (const alert of freshAlerts) {
-        chrome.notifications.create(alert.id, {
+  const freshAlerts = matches.map(({ order, orderId, type, price, limit }) => ({
+    id: alertKey(current.id, orderId),
+    watchId: current.id,
+    itemName: current.name,
+    intent,
+    type,
+    price,
+    limit,
+    orderId,
+    slug: current.slug,
+    seller: order.user?.ingameName || order.user?.slug || t("sellerFallback"),
+    status: order.user?.status || "unknown",
+    createdAt: typeof order.createdAt === "string" ? order.createdAt : new Date().toISOString(),
+    alertedAt: Date.now(),
+    url: marketItemUrl(current.slug, CATALOG_LANG)
+  }));
+
+  // Si por cualquier motivo seenOrders se perdió, no se duplica una alerta
+  // que ya esté en el historial.
+  const existingIds = new Set(alerts.map(a => a.id || alertKey(a.watchId, a.orderId)));
+  const uniqueFresh = freshAlerts.filter(alert => !existingIds.has(alert.id));
+  const merged = [...uniqueFresh.slice().reverse(), ...alerts].slice(0, MAX_ALERTS);
+  const nextUnread = (Number(unreadAlerts) || 0) + uniqueFresh.length;
+  await chrome.storage.local.set({ seenOrders, alerts: merged, unreadAlerts: nextUnread });
+  if (uniqueFresh.length) await updateBadge(nextUnread);
+  if (!uniqueFresh.length) return;
+
+  const best = pickBestAlert(uniqueFresh);
+  const settings = await getSettings();
+  // Sonido único: un solo aviso aunque coincidan varias órdenes.
+  if (settings.soundEnabled) {
+    try {
+      await playAlertSound(settings.customSound);
+    } catch (error) {
+      await setLastError(error);
+    }
+  }
+  if (settings.clipboardEnabled && best) {
+    try {
+      await copyToClipboard(buildWhisper(best));
+    } catch (error) {
+      await setLastError(error);
+    }
+  }
+  if (settings.notificationsEnabled) {
+    for (const alert of uniqueFresh) {
+      try {
+        const pending = chrome.notifications.create(alert.id, {
           type: "basic",
           iconUrl: "icon.png",
           title: t("notificationTitle", [alert.itemName, String(alert.price)]),
@@ -761,19 +943,24 @@ async function processOrders(watch, orders) {
             : t("notificationBuy", [String(alert.price), String(alert.limit), alert.seller]),
           priority: 2
         });
+        if (pending && typeof pending.catch === "function") {
+          pending.catch(error => console.warn("WFMarket Sniper: fallo al crear la notificación", error));
+        }
+      } catch (error) {
+        console.warn("WFMarket Sniper: fallo al crear la notificación", error);
       }
     }
-  } else {
-    await chrome.storage.local.set({ seenOrders });
   }
 }
 
 // Al despertar el service worker, reconecta el WebSocket y recrea la alarma.
 (async () => {
   try {
+    await i18nReady;
     await ensureOffscreen();
     await refreshRuntime();
-  } catch (_) {
+  } catch (error) {
     // Sin conexión o sin almacenamiento todavía; la siguiente alarma reintenta.
+    console.error("WFMarket Sniper: no se pudo inicializar el service worker", error);
   }
 })();

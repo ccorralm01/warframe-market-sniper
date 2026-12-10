@@ -16,6 +16,9 @@
 .settings-section{padding:14px 18px;border-bottom:1px solid #293241}
 .setting{display:flex;align-items:center;gap:8px;color:#d9e2ef;font-size:12px;margin:8px 0;cursor:pointer}
 .setting input[type=checkbox]{width:16px;height:16px;padding:0;margin:0;flex:0 0 auto;accent-color:#d7a93b;cursor:pointer}
+.sound-row{display:flex;align-items:center;gap:8px;margin:4px 0 0;flex-wrap:wrap}
+.sound-row input[type=file]{flex:1;min-width:160px;padding:5px;font-size:10px}
+.sound-row .text-button{white-space:nowrap}
 .settings-section code{color:#e4bd5b;font-size:10px;word-break:break-word}
 .settings-sep{border:0;border-top:1px solid #293241;margin:12px 0}
 .alert-filters{display:flex;gap:8px;margin-top:10px}

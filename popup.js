@@ -1,4 +1,16 @@
 const $ = id => document.getElementById(id);
+const MAX_SOUND_FILE_BYTES = 2 * 1024 * 1024;
+const AUDIO_MIME_BY_EXTENSION = {
+  mp3: "audio/mpeg",
+  wav: "audio/wav",
+  ogg: "audio/ogg",
+  oga: "audio/ogg",
+  opus: "audio/ogg",
+  m4a: "audio/mp4",
+  aac: "audio/aac",
+  flac: "audio/flac",
+  webm: "audio/webm"
+};
 
 // Aplica los textos estáticos del HTML usando las traducciones de _locales.
 function applyStaticTranslations() {
@@ -46,6 +58,17 @@ function send(message) {
 }
 function escapeHtml(value) {
   return String(value ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+}
+function safeMarketUrl(value) {
+  try {
+    const url = new URL(String(value || ""));
+    if (url.protocol === "https:" && (url.hostname === "warframe.market" || url.hostname.endsWith(".warframe.market"))) {
+      return url.href;
+    }
+  } catch (_) {
+    // URL antigua o manipulada: se omite el enlace.
+  }
+  return "";
 }
 function modeLabel(intent) {
   if (intent === "i_sell") return t("modeSell");
@@ -98,7 +121,14 @@ $("add").addEventListener("click", async () => {
   } catch (error) { showError(error.message); }
   finally { $("add").disabled = !selectedItem || watchCount >= maxWatches; }
 });
-function showError(message) { $("error").textContent = message || ""; }
+function showError(message) {
+  // La misma franja de error sirve para la vista principal y para Ajustes:
+  // solo se ve la vista activa, así que el mensaje nunca queda oculto.
+  const text = message || "";
+  $("error").textContent = text;
+  const settingsError = $("settings-error");
+  if (settingsError) settingsError.textContent = text;
+}
 function showConnError(message) {
   const el = $("conn-error");
   if (!message) { el.textContent = ""; el.classList.add("hidden"); return; }
@@ -194,10 +224,18 @@ function formatAlertDate(value) {
   });
 }
 
+function renderSound(settings) {
+  const hasCustom = Boolean(settings?.hasCustomSound);
+  const name = settings?.customSoundName || t("settingsSoundCustom");
+  $("sound-name").textContent = hasCustom ? t("soundUsing", [name]) : t("soundDefault");
+  $("reset-sound").disabled = !hasCustom;
+}
+
 function renderSettings(settings) {
   $("sound-enabled").checked = settings.soundEnabled !== false;
   $("notifications-enabled").checked = settings.notificationsEnabled !== false;
   $("clipboard-enabled").checked = settings.clipboardEnabled === true;
+  renderSound(settings);
 }
 
 async function saveSettings() {
@@ -216,6 +254,64 @@ for (const id of ["sound-enabled", "notifications-enabled", "clipboard-enabled"]
   $(id).addEventListener("change", saveSettings);
 }
 
+function audioMimeFor(file) {
+  if (file.type && /^audio\//i.test(file.type)) return file.type;
+  const extension = String(file.name || "").split(".").pop().toLowerCase();
+  return AUDIO_MIME_BY_EXTENSION[extension] || "";
+}
+
+function readFileAsDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ""));
+    reader.onerror = () => reject(reader.error || new Error(t("errorSoundType")));
+    reader.readAsDataURL(file);
+  });
+}
+
+$("sound-file").addEventListener("change", async () => {
+  const input = $("sound-file");
+  const file = input.files && input.files[0];
+  input.value = "";
+  if (!file) return;
+  const mime = audioMimeFor(file);
+  if (!mime) { showError(t("errorSoundType")); return; }
+  if (file.size > MAX_SOUND_FILE_BYTES) { showError(t("errorSoundSize")); return; }
+  try {
+    let dataUrl = await readFileAsDataUrl(file);
+    if (!/^data:audio\//i.test(dataUrl)) {
+      const base64 = dataUrl.split(",")[1] || "";
+      dataUrl = `data:${mime};base64,${base64}`;
+    }
+    const result = await send({
+      type: "UPDATE_SETTINGS",
+      settings: { customSound: dataUrl, customSoundName: file.name }
+    });
+    if (!result.ok) throw new Error(result.error || t("errorSaveSettings"));
+    renderSound(result.settings);
+    showError("");
+  } catch (error) { showError(error.message); }
+});
+
+$("preview-sound").addEventListener("click", async () => {
+  try {
+    const result = await send({ type: "PREVIEW_SOUND" });
+    if (!result.ok) throw new Error(result.error || t("errorPreviewSound"));
+  } catch (error) { showError(error.message); }
+});
+
+$("reset-sound").addEventListener("click", async () => {
+  try {
+    const result = await send({
+      type: "UPDATE_SETTINGS",
+      settings: { customSound: "", customSoundName: "" }
+    });
+    if (!result.ok) throw new Error(result.error || t("errorSaveSettings"));
+    renderSound(result.settings);
+    showError("");
+  } catch (error) { showError(error.message); }
+});
+
 $("ui-language").addEventListener("change", async () => {
   const language = $("ui-language").value;
   try {
@@ -233,10 +329,12 @@ $("ui-language").addEventListener("change", async () => {
 });
 
 $("open-settings").addEventListener("click", () => {
+  showError("");
   $("main-view").classList.add("hidden");
   $("settings-view").classList.remove("hidden");
 });
 $("close-settings").addEventListener("click", () => {
+  showError("");
   $("settings-view").classList.add("hidden");
   $("main-view").classList.remove("hidden");
 });
@@ -265,20 +363,26 @@ function renderAlerts() {
   );
   $("alert-count").textContent = alertCount;
   $("clear-alerts").disabled = alertCount === 0;
-  $("alerts").innerHTML = filtered.length ? filtered.slice(0, 12).map(a => `
+  $("alerts").innerHTML = filtered.length ? filtered.slice(0, 12).map(a => {
+    const url = safeMarketUrl(a.url);
+    const marketLink = url
+      ? `<div class="alert-meta"><a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(t("alertOpen"))}</a></div>`
+      : "";
+    return `
     <div class="alert">
       <div class="alert-top">
         <span class="watch-name">${escapeHtml(a.itemName)}</span>
         <div class="alert-top-right">
-          <strong>${a.price}p</strong>
+          <strong>${escapeHtml(String(a.price))}p</strong>
           <button class="alert-remove" data-alert-id="${escapeHtml(a.id || `${a.watchId}:${a.orderId}`)}" title="${escapeHtml(t("alertRemove"))}">×</button>
         </div>
       </div>
       <div class="alert-meta">${a.type === "sell" ? t("alertSell") : t("alertBuy")} · ${escapeHtml(a.seller)}</div>
       <div class="alert-meta">${t("alertDetected", [escapeHtml(formatAlertDate(a.alertedAt || a.createdAt))])}</div>
-      <div class="alert-meta">${t("alertOffer", [String(a.price), String(a.limit)])}</div>
-      <div class="alert-meta"><a href="${escapeHtml(a.url)}" target="_blank">${escapeHtml(t("alertOpen"))}</a></div>
-    </div>`).join("")
+      <div class="alert-meta">${t("alertOffer", [escapeHtml(String(a.price)), escapeHtml(String(a.limit))])}</div>
+      ${marketLink}
+    </div>`;
+  }).join("")
     : (lastAlerts.length
       ? `<p class="empty">${escapeHtml(t("alertsFilteredEmpty"))}</p>`
       : `<p class="empty">${escapeHtml(t("alertsEmpty"))}</p>`);
@@ -329,10 +433,10 @@ function renderWatches() {
         <button class="text-button" data-cancel-edit="${escapeHtml(w.id)}">${escapeHtml(t("cancel"))}</button>
       </div>` : `
       <div class="watch-actions">
-        <button data-toggle="${w.id}">${w.enabled ? escapeHtml(t("actionPause")) : escapeHtml(t("actionResume"))}</button>
-        <button data-edit="${w.id}">${escapeHtml(t("actionEditPrice"))}</button>
-        <button data-remove="${w.id}">${escapeHtml(t("actionRemove"))}</button>
-        <a href="https://warframe.market/${encodeURIComponent(catalogLanguage(i18nLanguage))}/items/${encodeURIComponent(w.slug)}" target="_blank">${escapeHtml(t("actionOpenMarket"))}</a>
+        <button data-toggle="${escapeHtml(w.id)}">${w.enabled ? escapeHtml(t("actionPause")) : escapeHtml(t("actionResume"))}</button>
+        <button data-edit="${escapeHtml(w.id)}">${escapeHtml(t("actionEditPrice"))}</button>
+        <button data-remove="${escapeHtml(w.id)}">${escapeHtml(t("actionRemove"))}</button>
+        <a href="https://warframe.market/${encodeURIComponent(catalogLanguage(i18nLanguage))}/items/${encodeURIComponent(w.slug)}" target="_blank" rel="noopener noreferrer">${escapeHtml(t("actionOpenMarket"))}</a>
       </div>`}
     </div>`;
   }).join("") : `<p class="empty">${escapeHtml(t("watchesEmpty"))}</p>`;
@@ -388,6 +492,8 @@ async function refresh() {
   if (!settingsLoaded) {
     renderSettings(state.settings || {});
     settingsLoaded = true;
+  } else {
+    renderSound(state.settings || {});
   }
 
   const watches = state.watches || [];
@@ -396,6 +502,12 @@ async function refresh() {
   hasWatch = watchCount > 0;
   const atMax = watchCount >= maxWatches;
   updateCheckButton();
+  // Recupera la espera de «Comprobar ahora» aunque se haya reabierto el popup
+  // o se haya reiniciado el service worker.
+  const cooldownEnd = (Number(state.lastManualCheckAt) || 0) + 5000;
+  if (!checkBusy && cooldownEnd > Date.now() && cooldownEnd > checkCooldownUntil) {
+    startCheckCooldown(cooldownEnd - Date.now());
+  }
   $("add").disabled = !selectedItem || atMax;
   $("watch-count").textContent = `(${watchCount}/${maxWatches})`;
   $("ui-language").value = state.uiLanguage || "auto";
@@ -404,6 +516,15 @@ async function refresh() {
   lastAlerts = state.alerts || [];
   alertCount = lastAlerts.length;
   renderAlerts();
+  // Mientras el popup está abierto, las alertas se consideran vistas. Solo se
+  // escribe en storage si queda algo pendiente, para no escribir cada 5 s.
+  if ((Number(state.unreadAlerts) || 0) > 0) {
+    try {
+      await send({ type: "MARK_ALERTS_READ" });
+    } catch (error) {
+      console.warn("WFMarket Sniper: no se pudo marcar las alertas como leídas", error);
+    }
+  }
 }
 
 (async () => {

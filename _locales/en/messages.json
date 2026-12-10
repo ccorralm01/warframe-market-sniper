@@ -17,6 +17,14 @@
   "openSettings": { "message": "Open settings" },
   "back": { "message": "← Back" },
   "settingsSound": { "message": "Sound alert" },
+  "settingsSoundCustom": { "message": "Your sound" },
+  "soundDefault": { "message": "Current sound: default beep." },
+  "soundUsing": {
+    "message": "Current sound: $name$.",
+    "placeholders": { "name": { "content": "$1" } }
+  },
+  "previewSound": { "message": "Test" },
+  "resetSound": { "message": "Remove custom sound" },
   "settingsNotifications": { "message": "Chrome notifications" },
   "settingsClipboard": { "message": "Copy message to clipboard" },
   "settingsClipboardHint": { "message": "When copying is enabled, a message ready for in-game chat is copied automatically." },
@@ -113,6 +121,13 @@
   "errorAdd": { "message": "Could not add the watch." },
   "errorClearHistory": { "message": "Could not clear the history." },
   "errorSaveSettings": { "message": "Could not save the settings." },
+  "errorSoundType": { "message": "Choose a valid audio file (MP3, WAV, OGG…)." },
+  "errorSoundSize": { "message": "The sound file cannot exceed 2 MB." },
+  "errorPreviewSound": { "message": "Could not play the sound." },
+  "errorInvalidRequest": { "message": "Invalid request." },
+  "errorInvalidWatch": { "message": "The watch data is invalid." },
+  "errorWatchNotFound": { "message": "The watch no longer exists." },
+  "errorUnexpectedResponse": { "message": "Warframe Market returned an unexpected response." },
   "errorCheckNow": { "message": "Could not check." },
   "errorCheckCooldown": {
     "message": "Wait $seconds$ s before checking again.",
@@ -147,6 +162,7 @@
     "message": "Watch created, but the backup check could not be scheduled: $reason$",
     "placeholders": { "reason": { "content": "$1" } }
   },
+  "warningDuplicateWatch": { "message": "A watch for that item and mode already exists." },
   "warningInitialCheck": {
     "message": "Watch created. The first check failed: $reason$",
     "placeholders": { "reason": { "content": "$1" } }

@@ -94,11 +94,19 @@
       <p class="hint" data-i18n="languageHint"></p>
       <hr class="settings-sep">
       <label class="setting"><input type="checkbox" id="sound-enabled" checked> <span data-i18n="settingsSound"></span></label>
+      <label for="sound-file" data-i18n="settingsSoundCustom"></label>
+      <div class="sound-row">
+        <input id="sound-file" type="file" accept="audio/*">
+        <button id="preview-sound" class="text-button" data-i18n="previewSound"></button>
+        <button id="reset-sound" class="text-button" data-i18n="resetSound" disabled></button>
+      </div>
+      <p id="sound-name" class="hint"></p>
       <label class="setting"><input type="checkbox" id="notifications-enabled" checked> <span data-i18n="settingsNotifications"></span></label>
       <label class="setting"><input type="checkbox" id="clipboard-enabled"> <span data-i18n="settingsClipboard"></span></label>
       <p class="hint" data-i18n="settingsClipboardHint"></p>
       <p class="hint"><code>/w jugador Hi! I want to buy: "Objeto" for 100 platinum. (warframe.market)</code></p>
-      <p class="hint credits"><a href="https://warframe.market" target="_blank" data-i18n="credits"></a></p>
+      <p id="settings-error" class="error"></p>
+      <p class="hint credits"><a href="https://warframe.market" target="_blank" rel="noopener noreferrer" data-i18n="credits"></a></p>
     </section>
   </div>
 

@@ -1,6 +1,6 @@
-WFMARKET SNIPER — versión 0.4.2
+WFMARKET SNIPER — versión 0.5.0
 
-INSTALACIÓN
+INSTALACIÓN Y ACTUALIZACIÓN
 1. Descomprime warframe-market-sniper.zip en una carpeta.
 2. Abre Google Chrome y visita chrome://extensions
 3. Activa "Modo de desarrollador".
@@ -8,7 +8,13 @@ INSTALACIÓN
 5. Selecciona la carpeta warframe-market-sniper.
 6. Fija el icono de la extensión si quieres tenerlo siempre visible.
 
-Requisito: Chrome 120 o superior (WebSocket en el service worker y alarmas de 30 s).
+Para actualizar:
+1. Sustituye los archivos de la carpeta por los de la nueva versión.
+2. Ve a chrome://extensions y pulsa "Recargar" en WFMarket Sniper.
+3. Los datos de chrome.storage.local (vigilancias, alertas y ajustes) se conservan.
+
+Requisito: Chrome 120 o superior (WebSocket en el service worker, alarmas de 30 s
+y API de promesas de chrome.action/notifications).
 
 USO
 1. Abre el icono de WFMarket Sniper.
@@ -23,11 +29,16 @@ USO
 8. El historial se puede filtrar por objeto y por modo («Quiero comprar» o «Quiero vender»).
 9. En cada vigilancia, «Editar precio» permite cambiar el límite sin crearla de nuevo. El nuevo precio se aplica al momento.
 10. «Comprobar ahora» hace una consulta por vigilancia activa. Tras usarlo hay que esperar 5 segundos antes de volver a comprobarlo, para no saturar la API.
+11. El icono de la barra muestra un número con las alertas nuevas sin leer. Se pone a cero al abrir el popup y al limpiar el historial.
 
 AJUSTES
-Pulsa el engranaje de la cabecera para entrar en «Ajustes». Allí puedes cambiar el idioma y activar o desactivar por separado:
+Pulsa el engranaje de la cabecera para entrar en «Ajustes». Allí puedes:
 - Idioma de la interfaz: Automático, Español o English.
 - Alerta acústica: pitido al detectar una oferta.
+- Tu sonido: elegir un archivo de audio propio (MP3, WAV, OGG, M4A, FLAC…), probarlo y quitarlo.
+  - Tamaño máximo: 2 MB.
+  - Se guarda en chrome.storage.local y se reproduce desde el documento offscreen.
+  - El popup no recibe el audio completo; solo el nombre y si existe.
 - Notificaciones de Chrome: aviso visual en el escritorio.
 - Copiar mensaje al portapapeles: guarda automáticamente el mensaje para el chat del juego.
 
@@ -45,7 +56,7 @@ IDIOMAS
 - La interfaz está en español e inglés.
 - Por defecto está en «Automático»: si Chrome está en español, la extensión se ve en español; en cualquier otro idioma, se ve en inglés.
 - En «Ajustes» puedes cambiarlo a mano a Español o English. La elección se guarda y se aplica al momento.
-- El catálogo y los enlaces a Warframe Market usan el idioma elegido cuando está disponible.
+- El catálogo, las fechas y los enlaces a Warframe Market usan el idioma elegido cuando está disponible.
 - Para añadir otro idioma, crea una carpeta en `_locales` con su código (por ejemplo `fr`).
 - Copia dentro un `messages.json` con las mismas claves que `_locales/en/messages.json` y traduce solo los textos.
 - Para que aparezca en el selector manual, añade una línea `<option value="fr">Français</option>` en `popup.html`.
@@ -55,44 +66,101 @@ IDIOMAS
 VIGILANCIAS (MÁXIMO 10)
 - Puedes vigilar hasta 10 objetos a la vez.
 - Cada vigilancia es independiente: su propio objeto, modo (comprar o vender), precio, alertas e historial.
+- No se puede crear dos veces la misma vigilancia (mismo objeto y mismo modo). Si se intenta, se avisa sin duplicarla.
 - Puedes pausar una vigilancia sin eliminarla, o eliminarla para liberar un hueco.
 - El límite de 10 mantiene el uso muy por debajo del límite del servidor: 10 vigilancias hacen unas 1.200 consultas/hora como máximo.
 
-CÓMO FUNCIONA (Y POR QUÉ HAY UNA PEQUEÑA ESPERA)
+CÓMO FUNCIONA
 1. Al crear una vigilancia se hace una consulta HTTP (`GET /v2/orders/item/{slug}`) para revisar las ofertas que ya existían.
 2. Después se abre una conexión WebSocket a `wss://ws.warframe.market/socket` con el subprotocolo `wfm` y se envía:
    { "route": "@wfm|cmd/subscribe/newOrders", "payload": { "platform": "pc", "crossplay": false } }
-3. Las órdenes nuevas llegan empujadas por el servidor y se avisan al instante. No hay que esperar a un escaneo.
+3. Las órdenes nuevas llegan empujadas por el servidor y se avisan al instante.
 4. La suscripción WebSocket es global: llegan órdenes de todos los objetos y la extensión filtra en local por el `itemId` de cada vigilancia.
 5. Cada 30 s se hace una revisión de respaldo por HTTP de todas las vigilancias. Sirve para:
    - detectar cambios de precio de órdenes ya publicadas,
    - detectar cambios de estado de usuario (por ejemplo, de `online` a `ingame`),
    - recuperar órdenes perdidas si el WebSocket estuvo desconectado.
 6. Mientras hay alguna vigilancia activa se envía un latido cada 20 s. Chrome suspende el service worker tras 30 s sin actividad; el latido mantiene viva la conexión WebSocket. Por eso Chrome debe permanecer abierto.
+7. Todas las escrituras que dependen de una lectura previa pasan por una cola interna. Así una revisión HTTP, un evento WebSocket, un borrado de alerta o una edición de precio no se pisan ni pierden datos.
+8. Si Chrome suspende o reinicia el service worker, al despertar se recargan las vigilancias, se reabre el WebSocket, se recrea la alarma y se recupera el aviso del icono. La espera de 5 s de «Comprobar ahora» también se guarda.
 
-QUÉ CAMBIA EN SOLICITUDES RESPECTO AL SONDEO
-- Sondeo cada 2 s: 30 solicitudes/minuto = 1.800/hora = 43.200/día.
-- WebSocket híbrido: 1 solicitud al crear cada vigilancia, 1 al reconectar y unas 120/hora por vigilancia.
-- Con el máximo de 10 vigilancias: unas 1.200/hora, muy por debajo del límite de 3 solicitudes/segundo.
-- Cloudflare puede devolver 429 si se supera el ritmo de peticiones, o 509 si se abren demasiadas conexiones desde una IP. Con una sola conexión no debería ocurrir.
+NOTIFICACIONES, SONIDO Y BADGE
+- Notificaciones de Chrome: una por cada oferta nueva que coincida. Se pueden desactivar sin afectar al historial.
+- Sonido: se reproduce una sola vez por lote de alertas, aunque coincidan varias ofertas. Usa el pitido por defecto o tu archivo personalizado.
+- Portapapeles: si hay varias ofertas en el mismo lote, se copia la mejor (la más barata al comprar, la más cara al vender).
+- Badge del icono: cuenta las alertas nuevas sin leer. Se limpia al abrir el popup. Si hay más de 99, muestra `99+`.
+- Las notificaciones nativas y el badge son independientes de los ajustes de sonido y portapapeles.
 
-MOTIVOS POR LOS QUE PUEDE HABER ESPERA
-- Las ofertas nuevas llegan al momento.
-- La revisión cada 30 s puede tardar hasta 30 s en detectar un cambio de precio o de vendedor de una oferta ya publicada. Esa es la espera normal.
-- Si Chrome está cerrado, el equipo suspendido o la conexión caída, no hay avisos hasta que vuelva.
-- Si la conexión se pierde, la extensión reintenta sola (1 s, 2 s, 4 s… hasta 30 s) y se pone al día al volver.
+REGLAS DE NEGOCIO
+- Comprar: solo órdenes WTS (`type: "sell"`) con precio menor o igual al límite.
+- Vender: solo órdenes WTB (`type: "buy"`) con precio mayor o igual al límite.
+- Solo se aceptan usuarios con estado `ingame`. Se rechazan `online`, `offline` y estados ausentes o desconocidos.
+- Se deduplican las alertas por ID de orden. `seenOrders` evita repetir una orden aunque se cierre y se reabra Chrome.
+- Si una orden cambia de precio, la siguiente revisión puede generar una alerta nueva con el precio actualizado.
+- Las órdenes malformadas o las respuestas inesperadas de la API se rechazan sin romper el resto de la revisión.
 
-FUNCIONAMIENTO Y LIMITACIONES
-- Filtro obligatorio de estado: solo acepta usuarios cuyo estado API sea `ingame`, que corresponde a «Online in game». Se descartan `online`, `offline` y estados ausentes.
-- Se deduplican las alertas por ID de orden.
-- Las órdenes devueltas por la API pueden incluir usuarios no conectados; revisa el estado del jugador en Warframe Market antes de intentar comerciar.
-- Crossplay: se usa `crossplay: false` tanto en HTTP como en WebSocket para mantener el mismo comportamiento que la versión anterior. Cámbialo en `background.js` si quieres incluir órdenes crossplay.
-- La API pública de Warframe Market puede cambiar, limitar o rechazar solicitudes. Si eso ocurre, la extensión mostrará un estado de error.
-- No automatiza mensajes ni intercambios; solo informa de oportunidades.
+ESTRUCTURA DEL PROYECTO
+- `manifest.json`: Manifest V3, nombre/descripción localizados, permisos y service worker.
+- `background.js`: orquestación del service worker. Carga vigilancias, gestiona la cola de estado, alarmas, WebSocket, HTTP, error/estado, badge, notificaciones y documento offscreen.
+- `trade-rules.js`: reglas de negocio puras (`matchesOrder`, `pickBestAlert`, `buildWhisper`, `marketItemUrl`, normalización de intenciones). No toca chrome.* ni el DOM, por lo que se prueba de forma aislada.
+- `i18n.js`: carga `_locales/<idioma>/messages.json`, resuelve «auto», formatea sustituciones y expone `t()`.
+- `popup.html` / `popup.js` / `popup.css`: interfaz del popup, búsqueda de catálogo, vigilancias, historial, ajustes, idioma, sonido propio y badge leído.
+- `offscreen.html` / `offscreen.js`: reproducción del pitido o del audio personalizado y copia al portapapeles.
+- `_locales/es/messages.json` y `_locales/en/messages.json`: textos de la interfaz.
+- `tests/run-tests.js`: pruebas automatizadas sin dependencias externas.
+- `icon.png`: icono de la extensión.
+
+DATOS GUARDADOS EN chrome.storage.local
+- `watches`: vigilancias (objeto, modo, precio, estado, fechas).
+- `alerts`: historial (máximo 100).
+- `seenOrders`: IDs de órdenes ya vistas por vigilancia (máximo 1.000 por vigilancia).
+- `settings`: sonido, notificaciones, portapapeles, audio personalizado y su nombre.
+- `uiLanguage`: `auto`, `es` o `en`.
+- `unreadAlerts`: contador del badge.
+- `lastManualCheckAt`: última comprobación manual, para mantener la espera de 5 s.
+- `itemsCache`, `itemsCacheAt`, `itemsCacheLang`: catálogo cacheado 6 horas.
+- `status`, `lastCheck`, `lastError`, `logicVersion`: estado interno y migraciones.
+
+PRUEBAS
+Ejecuta:
+   node tests/run-tests.js
+
+La batería comprueba, entre otras cosas:
+- Manifest V3 válido, archivos referenciados, permisos mínimos y traducciones completas.
+- Comprar/vender con ofertas por debajo, exactamente en el límite y por encima.
+- Rechazo del tipo de orden contrario y de usuarios que no estén `ingame`.
+- Órdenes malformadas, respuestas inesperadas y errores de red.
+- Creación, duplicados, límite de 10, pausa, eliminación y migración de datos antiguos.
+- Detección de órdenes nuevas, deduplicación y recuperación tras reiniciar el service worker.
+- Persistencia del cooldown, del badge y de `seenOrders`.
+- Sonido personalizado, vista previa, límites de tamaño y vuelta al pitido.
+- Portapapeles, notificaciones y formato exacto del mensaje en inglés.
+- Idioma automático (español/inglés), selector manual y enlaces por idioma.
+- Serialización de escrituras para que borrar el historial no resucite alertas.
+
+Las pruebas simulan chrome.*, fetch, WebSocket, notificaciones y el reloj. No sustituyen a una prueba manual en Chrome real.
+
+SEGURIDAD Y PERMISOS
+- No se usa `eval()` ni ejecución dinámica de código.
+- Todo dato externo se valida antes de usarlo: órdenes, catálogo, precios, estados y ajustes.
+- El popup escapa el HTML dinámico y solo genera enlaces `https://warframe.market` verificados.
+- Los mensajes entre componentes se validan por tipo y estructura.
+- Permisos: `storage`, `alarms`, `notifications`, `offscreen` y `clipboardWrite`.
+- Host permission: solo `https://api.warframe.market/*`. No se piden permisos para toda la web.
+- No hay credenciales, tokens ni secretos.
+
+LIMITACIONES CONOCIDAS
+- Chrome debe estar abierto; si se cierra o se suspende el equipo no hay avisos.
+- La revisión de respaldo puede tardar hasta 30 s en detectar un cambio de precio o de estado.
+- La API pública de Warframe Market puede cambiar, limitar o rechazar solicitudes. Si ocurre, se muestra un error.
+- El sonido personalizado depende de que Chrome pueda decodificar el formato elegido. Si falla, se usa el pitido.
+- Las notificaciones nativas, el audio y el portapapeles se han probado con mocks; falta confirmarlos en una sesión real de Chrome.
+- No se incluye exportación/importación de datos. Al desinstalar la extensión se borra chrome.storage.local.
+- No se automatizan mensajes ni intercambios; solo se informa de oportunidades.
 
 PRIVACIDAD
 - No se envía ningún dato personal. Solo se consultan catálogo, órdenes y el flujo público de nuevas órdenes.
-- La configuración y las alertas se guardan en `chrome.storage.local`.
+- La configuración, el audio personalizado y las alertas se guardan en chrome.storage.local.
 
 DOCUMENTACIÓN
 API: https://docs.warframe.market/docs/api/orders/
@@ -105,6 +173,19 @@ Los datos de ofertas los proporciona Warframe Market (https://warframe.market).
 Esta es una versión corregida del prototipo, no una publicación oficial.
 
 CAMBIOS
+Versión 0.5.0 (auditoría y nuevas opciones):
+- Reglas de negocio extraídas a `trade-rules.js` y cubiertas con pruebas puras.
+- Cola de estado para evitar carreras entre HTTP, WebSocket, alertas y ajustes.
+- Validación reforzada de órdenes, catálogo, vigilancias y ajustes.
+- Migración idempotente y conservación de datos tras reiniciar el service worker.
+- Espera de «Comprobar ahora» persistente.
+- Badge en el icono con alertas nuevas sin leer.
+- Sonido personalizado con archivo local, vista previa y límite de 2 MB.
+- Enlaces de Market y fechas según el idioma elegido.
+- Corregido que un error de una vigilancia se borrara con el éxito de otra.
+- El popup ya no recibe el audio completo en cada actualización de estado.
+- Documentación de estructura, pruebas, permisos y limitaciones.
+
 Versión 0.4.2:
 - «Comprobar ahora» espera 5 segundos entre comprobaciones manuales.
 - El botón muestra la cuenta atrás y se desactiva mientras espera.

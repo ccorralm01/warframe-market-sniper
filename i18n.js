@@ -4,6 +4,7 @@
 
 let i18nMessages = null;
 let i18nLanguage = "en";
+let i18nLoadId = 0;
 
 function normalizeLanguage(code) {
   return String(code || "en").toLowerCase().replace("_", "-").split("-")[0].replace(/[^a-z]/g, "") || "en";
@@ -19,22 +20,28 @@ function catalogLanguage(code) {
 // Carga el idioma indicado. "auto" usa el idioma de Chrome y, si no hay
 // traducción para ese idioma, cae en inglés.
 async function loadI18n(language) {
+  const loadId = ++i18nLoadId;
   const preferred = language && language !== "auto"
     ? normalizeLanguage(language)
     : normalizeLanguage(chrome.i18n.getUILanguage());
   let target = preferred;
+  let messages = null;
   try {
-    i18nMessages = await fetchMessages(target);
+    messages = await fetchMessages(target);
   } catch (_) {
     target = "en";
     try {
-      i18nMessages = await fetchMessages(target);
+      messages = await fetchMessages(target);
     } catch (_) {
       // Sin archivos locales se usa chrome.i18n como respaldo.
-      i18nMessages = null;
+      messages = null;
     }
   }
+  // Si mientras se cargaba se pidió otro idioma, gana la petición más reciente.
+  if (loadId !== i18nLoadId) return i18nLanguage;
+  i18nMessages = messages;
   i18nLanguage = target;
+  if (typeof document !== "undefined") document.documentElement.lang = target;
   return target;
 }
 

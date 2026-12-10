@@ -17,6 +17,14 @@
   "openSettings": { "message": "Abrir ajustes" },
   "back": { "message": "← Volver" },
   "settingsSound": { "message": "Alerta acústica" },
+  "settingsSoundCustom": { "message": "Tu sonido" },
+  "soundDefault": { "message": "Sonido actual: pitido por defecto." },
+  "soundUsing": {
+    "message": "Sonido actual: $name$.",
+    "placeholders": { "name": { "content": "$1" } }
+  },
+  "previewSound": { "message": "Probar" },
+  "resetSound": { "message": "Quitar sonido propio" },
   "settingsNotifications": { "message": "Notificaciones de Chrome" },
   "settingsClipboard": { "message": "Copiar mensaje al portapapeles" },
   "settingsClipboardHint": { "message": "Si activas la copia, se copia automáticamente un mensaje listo para el chat del juego." },
@@ -113,6 +121,13 @@
   "errorAdd": { "message": "No se pudo añadir." },
   "errorClearHistory": { "message": "No se pudo limpiar el historial." },
   "errorSaveSettings": { "message": "No se pudieron guardar los avisos." },
+  "errorSoundType": { "message": "Elige un archivo de audio válido (MP3, WAV, OGG…)." },
+  "errorSoundSize": { "message": "El archivo de sonido no puede superar 2 MB." },
+  "errorPreviewSound": { "message": "No se pudo reproducir el sonido." },
+  "errorInvalidRequest": { "message": "Solicitud no válida." },
+  "errorInvalidWatch": { "message": "Los datos de la vigilancia no son válidos." },
+  "errorWatchNotFound": { "message": "La vigilancia ya no existe." },
+  "errorUnexpectedResponse": { "message": "Warframe Market devolvió una respuesta inesperada." },
   "errorCheckNow": { "message": "No se pudo comprobar." },
   "errorCheckCooldown": {
     "message": "Espera $seconds$ s antes de volver a comprobar.",
@@ -147,6 +162,7 @@
     "message": "Vigilancia creada, pero no se pudo programar la revisión de respaldo: $reason$",
     "placeholders": { "reason": { "content": "$1" } }
   },
+  "warningDuplicateWatch": { "message": "Ya existe una vigilancia de ese objeto con el mismo modo." },
   "warningInitialCheck": {
     "message": "Vigilancia creada. La primera comprobación falló: $reason$",
     "placeholders": { "reason": { "content": "$1" } }
