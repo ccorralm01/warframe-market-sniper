@@ -1,6 +1,6 @@
 // Pruebas automatizadas de WFMarket Sniper.
 // Uso: node tests/run-tests.js
-// No necesitan navegador real: simulan chrome.*, fetch, WebSocket y el reloj.
+// No necesitan navegador real: simulan chrome.*, fetch, alarmas y el reloj.
 
 const fs = require("fs");
 const vm = require("vm");
@@ -172,7 +172,7 @@ function createWorker(options = {}) {
   const listeners = { installed: [], startup: [], message: [], alarm: [] };
   const sentToOffscreen = [];
   const notifications = [];
-  const sockets = [];
+  const requests = [];
   const timers = new Set();
   const alarms = new Map();
   const badge = { text: "", color: "", textColor: "" };
@@ -261,6 +261,7 @@ function createWorker(options = {}) {
   };
 
   async function fetchMock(url) {
+    requests.push(url);
     if (url.includes("/_locales/")) {
       const relative = url.split("/_locales/")[1];
       try {
@@ -275,61 +276,21 @@ function createWorker(options = {}) {
       return options.catalogResponse || jsonResponse({ data: items });
     }
     if (url.includes("/orders/item/")) {
-      const slug = decodeURIComponent(url.split("/orders/item/")[1]);
+      const rest = decodeURIComponent(url.split("/orders/item/")[1]);
+      const slug = rest.endsWith("/top") ? rest.slice(0, -4) : rest;
       const entry = options.ordersBySlug?.[slug];
       if (entry !== undefined) return typeof entry === "function" ? entry(slug, store) : entry;
-      return jsonResponse({ data: [makeOrder(`order-${slug}`, slug.replace("_", "-"), "sell", 100)] });
+      return jsonResponse({
+        data: { sell: [makeOrder(`order-${slug}`, slug.replace("_", "-"), "sell", 100)], buy: [] }
+      });
     }
     throw new Error(`URL inesperada: ${url}`);
-  }
-
-  class MockWebSocket {
-    static CONNECTING = 0;
-    static OPEN = 1;
-    static CLOSING = 2;
-    static CLOSED = 3;
-
-    constructor(url, protocol) {
-      this.url = url;
-      this.protocol = protocol;
-      this.readyState = MockWebSocket.CONNECTING;
-      this.listeners = {};
-      sockets.push(this);
-      trackTimeout(() => {
-        if (this.readyState !== MockWebSocket.CONNECTING) return;
-        this.readyState = MockWebSocket.OPEN;
-        this.emit("open", {});
-      }, 1);
-    }
-
-    addEventListener(type, fn) {
-      (this.listeners[type] ||= []).push(fn);
-    }
-
-    emit(type, event) {
-      if (!alive) return;
-      for (const fn of this.listeners[type] || []) fn(event);
-    }
-
-    send(raw) {
-      const message = JSON.parse(raw);
-      trackTimeout(() => this.emit("message", {
-        data: JSON.stringify({ route: `${message.route}:ok`, id: message.id })
-      }), 1);
-    }
-
-    close() {
-      if (this.readyState === MockWebSocket.CLOSED) return;
-      this.readyState = MockWebSocket.CLOSED;
-      this.emit("close", {});
-    }
   }
 
   const sandbox = {
     chrome,
     console,
     fetch: fetchMock,
-    WebSocket: MockWebSocket,
     AbortSignal,
     URL,
     setTimeout: trackTimeout,
@@ -359,26 +320,18 @@ function createWorker(options = {}) {
     });
   }
 
-  function emitOrder(order) {
-    const ws = [...sockets].reverse().find(item => item.readyState === MockWebSocket.OPEN);
-    if (!ws) return false;
-    ws.emit("message", {
-      data: JSON.stringify({ route: "@wfm|event/subscriptions/newOrder", payload: order })
-    });
-    return true;
-  }
-
   return {
     store,
     listeners,
     sentToOffscreen,
     notifications,
+    requests,
     badge,
     send,
-    emitOrder,
     async ready() { await delay(30); },
     async install() { await listeners.installed[0]?.(); },
     async startup() { await listeners.startup[0]?.(); },
+    async alarm() { await listeners.alarm[0]?.({ name: "wfm-maintenance" }); },
     async state() { return send({ type: "GET_STATE" }); },
     kill() {
       alive = false;
@@ -387,9 +340,6 @@ function createWorker(options = {}) {
         clearInterval(id);
       }
       timers.clear();
-      for (const socket of sockets) {
-        try { socket.readyState = MockWebSocket.CLOSED; } catch (_) { /* ignorado */ }
-      }
     }
   };
 }
@@ -464,51 +414,116 @@ test("límite de 10 vigilancias", async () => {
   });
 });
 
-test("detecta órdenes nuevas y evita duplicados", async () => {
-  await withWorker({}, async worker => {
+test("la revisión HTTP detecta órdenes nuevas y evita duplicados", async () => {
+  let orders = [];
+  await withWorker({
+    ordersBySlug: { item_0: () => jsonResponse({ data: { sell: orders, buy: [] } }) }
+  }, async worker => {
     await worker.send({
       type: "ADD_WATCH",
       watch: { id: "item-0", slug: "item_0", name: "Objeto 0", intent: "i_buy", price: 150 }
     });
-    await delay(30);
-    const before = (await worker.state()).alerts.length;
-    check("WebSocket disponible", worker.emitOrder(makeOrder("ws-1", "item-0", "sell", 120, {
-      user: { status: "ingame", ingameName: "Nuevo" }
-    })));
-    await delay(40);
-    equal("detecta la orden nueva", (await worker.state()).alerts.length, before + 1);
-    worker.emitOrder(makeOrder("ws-1", "item-0", "sell", 120, {
-      user: { status: "ingame", ingameName: "Nuevo" }
-    }));
-    await delay(40);
-    equal("no duplica la misma orden", (await worker.state()).alerts.length, before + 1);
+    equal("sin ofertas al crear no hay alertas", (await worker.state()).alerts.length, 0);
 
-    worker.emitOrder(makeOrder("ws-2", "item-0", "sell", 500, {
-      user: { status: "ingame", ingameName: "Caro" }
-    }));
-    await delay(40);
-    equal("no avisa si el precio no encaja", (await worker.state()).alerts.length, before + 1);
+    orders = [makeOrder("poll-1", "item-0", "sell", 120, {
+      user: { status: "ingame", ingameName: "Nuevo" }
+    })];
+    await worker.alarm();
+    equal("detecta la orden nueva", (await worker.state()).alerts.length, 1);
 
-    worker.emitOrder(makeOrder("ws-3", "item-0", "sell", 10, {
-      user: { status: "online", ingameName: "NoIngame" }
-    }));
-    await delay(40);
-    equal("no avisa si el usuario no está ingame", (await worker.state()).alerts.length, before + 1);
+    await worker.alarm();
+    equal("no duplica la misma orden", (await worker.state()).alerts.length, 1);
+
+    orders = [
+      makeOrder("poll-1", "item-0", "sell", 120, {
+        user: { status: "ingame", ingameName: "Nuevo" }
+      }),
+      makeOrder("poll-2", "item-0", "sell", 500, {
+        user: { status: "ingame", ingameName: "Caro" }
+      }),
+      makeOrder("poll-3", "item-0", "sell", 10, {
+        user: { status: "online", ingameName: "NoIngame" }
+      })
+    ];
+    await worker.alarm();
+    equal("no avisa si el precio no encaja ni si no está ingame", (await worker.state()).alerts.length, 1);
+  });
+});
+
+test("usa revisión HTTP periódica y no WebSocket", async () => {
+  check("el background no instancia WebSocket", !backgroundSource.includes("new WebSocket"));
+  check("existe un intervalo de revisión", backgroundSource.includes("POLL_MS"));
+  check("usa el endpoint ligero /top", backgroundSource.includes("slug)}/top"));
+
+  await withWorker({
+    ordersBySlug: { item_0: jsonResponse({ data: { sell: [], buy: [] } }) }
+  }, async worker => {
+    await worker.send({
+      type: "ADD_WATCH",
+      watch: { id: "item-0", slug: "item_0", name: "Objeto 0", intent: "i_buy", price: 150 }
+    });
+    const state = await worker.state();
+    equal("el estado es revisión automática", state.status, "backup");
+    check("no aparece el estado de reconexión", state.status !== "reconnecting", state.status);
+    const orderRequests = worker.requests.filter(url => url.includes("/orders/item/"));
+    check(
+      "todas las consultas de ofertas usan /top",
+      orderRequests.length > 0 && orderRequests.every(url => url.endsWith("/top")),
+      orderRequests.join(", ")
+    );
+  });
+});
+
+test("lee las ofertas de compra y venta del endpoint /top", async () => {
+  await withWorker({
+    ordersBySlug: {
+      item_0: jsonResponse({
+        data: {
+          sell: [makeOrder("top-sell", "item-0", "sell", 90, {
+            user: { status: "ingame", ingameName: "Vende" }
+          })],
+          buy: [makeOrder("top-buy", "item-0", "buy", 160, {
+            user: { status: "ingame", ingameName: "Compra" }
+          })]
+        }
+      })
+    }
+  }, async worker => {
+    await worker.send({
+      type: "ADD_WATCH",
+      watch: { id: "item-0", slug: "item_0", name: "Objeto 0", intent: "i_buy", price: 100 }
+    });
+    equal("alerta de venta desde /top", (await worker.state()).alerts.length, 1);
+
+    await worker.send({
+      type: "ADD_WATCH",
+      watch: { id: "item-0", slug: "item_0", name: "Objeto 0", intent: "i_sell", price: 150 }
+    });
+    equal("alerta de compra desde /top", (await worker.state()).alerts.length, 2);
   });
 });
 
 test("pausar una vigilancia detiene sus avisos", async () => {
-  await withWorker({}, async worker => {
+  let orders0 = [];
+  let orders1 = [];
+  await withWorker({
+    ordersBySlug: {
+      item_0: () => jsonResponse({ data: { sell: orders0, buy: [] } }),
+      item_1: () => jsonResponse({ data: { sell: orders1, buy: [] } })
+    }
+  }, async worker => {
     await worker.send({ type: "ADD_WATCH", watch: { id: "item-0", slug: "item_0", name: "Objeto 0", intent: "i_buy", price: 150 } });
     await worker.send({ type: "ADD_WATCH", watch: { id: "item-1", slug: "item_1", name: "Objeto 1", intent: "i_buy", price: 150 } });
     const watch = (await worker.state()).watches.find(item => item.slug === "item_0");
     await worker.send({ type: "TOGGLE_WATCH", id: watch.id });
     const before = (await worker.state()).alerts.length;
-    worker.emitOrder(makeOrder("paused-1", "item-0", "sell", 100, { user: { status: "ingame", ingameName: "Pausado" } }));
-    await delay(40);
+
+    orders0 = [makeOrder("paused-1", "item-0", "sell", 100, { user: { status: "ingame", ingameName: "Pausado" } })];
+    await worker.alarm();
     equal("la vigilancia pausada no genera alerta", (await worker.state()).alerts.length, before);
-    worker.emitOrder(makeOrder("active-1", "item-1", "sell", 100, { user: { status: "ingame", ingameName: "Activo" } }));
-    await delay(40);
+
+    orders1 = [makeOrder("active-1", "item-1", "sell", 100, { user: { status: "ingame", ingameName: "Activo" } })];
+    await worker.alarm();
     equal("la otra vigilancia sigue activa", (await worker.state()).alerts.length, before + 1);
   });
 });
@@ -619,7 +634,9 @@ test("migración desde versiones antiguas y segunda ejecución segura", async ()
 
 test("reinicio del service worker conserva cooldown, deduplicación y badge", async () => {
   const store = {};
-  const first = createWorker({ store });
+  const orders = [makeOrder("order-item_0", "item-0", "sell", 100, { user: { status: "ingame", ingameName: "Vendedor" } })];
+  const options = { store, ordersBySlug: { item_0: jsonResponse({ data: { sell: orders, buy: [] } }) } };
+  const first = createWorker(options);
   try {
     await first.ready();
     await first.install();
@@ -634,7 +651,7 @@ test("reinicio del service worker conserva cooldown, deduplicación y badge", as
     first.kill();
   }
 
-  const second = createWorker({ store });
+  const second = createWorker(options);
   try {
     await second.ready();
     await second.startup();
@@ -649,8 +666,7 @@ test("reinicio del service worker conserva cooldown, deduplicación y badge", as
     equal("el badge se limita a 99+", second.badge.text, "99+");
     equal("se usa el color dorado", second.badge.color, "#d7a93b");
 
-    second.emitOrder(makeOrder("order-item_0", "item-0", "sell", 100, { user: { status: "ingame", ingameName: "Vendedor" } }));
-    await delay(50);
+    await second.alarm();
     equal("no repite la alerta ya vista", (await second.state()).alerts.length, 1);
   } finally {
     second.kill();
@@ -707,9 +723,11 @@ test("sonido propio y vista previa", async () => {
 });
 
 test("portapapeles, notificaciones y sonido respetan los ajustes", async () => {
-  await withWorker({}, async worker => {
+  let orders = [];
+  await withWorker({
+    ordersBySlug: { item_0: () => jsonResponse({ data: { sell: orders, buy: [] } }) }
+  }, async worker => {
     await worker.send({ type: "ADD_WATCH", watch: { id: "item-0", slug: "item_0", name: "Objeto 0", intent: "i_buy", price: 150 } });
-    await delay(30);
     worker.sentToOffscreen.length = 0;
     const notificationsBefore = worker.notifications.length;
     const saved = await worker.send({
@@ -718,8 +736,8 @@ test("portapapeles, notificaciones y sonido respetan los ajustes", async () => {
     });
     check("ajustes guardados", saved.ok === true);
 
-    worker.emitOrder(makeOrder("copy-1", "item-0", "sell", 120, { user: { status: "ingame", ingameName: "Comprador" } }));
-    await delay(50);
+    orders = [makeOrder("copy-1", "item-0", "sell", 120, { user: { status: "ingame", ingameName: "Comprador" } })];
+    await worker.alarm();
     const copies = worker.sentToOffscreen.filter(message => message.type === "COPY_TEXT");
     equal("se copia un mensaje", copies.length, 1);
     equal(
@@ -788,17 +806,19 @@ test("idioma automático y selector manual", async () => {
 });
 
 test("borrar el historial y detectar una orden a la vez no resucita alertas", async () => {
-  await withWorker({}, async worker => {
+  let orders = [makeOrder("order-item_0", "item-0", "sell", 100, { user: { status: "ingame", ingameName: "Vendedor" } })];
+  await withWorker({
+    ordersBySlug: { item_0: () => jsonResponse({ data: { sell: orders, buy: [] } }) }
+  }, async worker => {
     await worker.send({ type: "ADD_WATCH", watch: { id: "item-0", slug: "item_0", name: "Objeto 0", intent: "i_buy", price: 150 } });
-    await delay(30);
     const initial = (await worker.state()).alerts.find(alert => alert.orderId === "order-item_0");
     check("existe la alerta inicial", Boolean(initial));
 
+    orders = [makeOrder("race-1", "item-0", "sell", 120, { user: { status: "ingame", ingameName: "Carrera" } })];
     await Promise.all([
       worker.send({ type: "CLEAR_ALERTS" }),
-      Promise.resolve(worker.emitOrder(makeOrder("race-1", "item-0", "sell", 120, { user: { status: "ingame", ingameName: "Carrera" } })))
+      worker.alarm()
     ]);
-    await delay(60);
     const state = await worker.state();
     check("la alerta borrada no reaparece", !state.alerts.some(alert => alert.id === initial.id), JSON.stringify(state.alerts));
     check("como mucho queda la orden nueva", state.alerts.length <= 1, String(state.alerts.length));

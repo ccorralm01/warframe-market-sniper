@@ -184,9 +184,9 @@ $("check").addEventListener("click", async () => {
 });
 
 const STATUS_KEYS = {
-  connecting: "statusConnecting",
-  connected: "statusConnected",
-  reconnecting: "statusReconnecting",
+  connecting: "statusBackup",
+  connected: "statusBackup",
+  reconnecting: "statusBackup",
   backup: "statusBackup",
   paused: "statusPaused",
   idle: "statusIdle",
@@ -199,8 +199,9 @@ function statusLabel(status) {
 function statusClass(status) {
   const text = String(status || "").toLowerCase();
   if (text.startsWith("error")) return "status bad";
-  if (text === "connected") return "status good";
-  if (text === "connecting" || text === "reconnecting" || text === "backup") return "status warn";
+  // "backup" es ahora el estado normal: la revisión automática está activa.
+  if (text === "backup" || text === "connected") return "status";
+  if (text === "connecting" || text === "reconnecting") return "status warn";
   return "status off";
 }
 

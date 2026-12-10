@@ -1,12 +1,12 @@
 {
   "extName": { "message": "WFMarket Sniper" },
-  "extDescription": { "message": "Watch up to 10 items in real time over WebSocket and get alerted only when the price matches." },
+  "extDescription": { "message": "Watch up to 10 items and get alerted only when the price matches." },
 
   "appName": { "message": "WFMarket Sniper" },
   "disclaimer": { "message": "WFMarket Sniper is an extension not affiliated with Digital Extremes." },
   "credits": { "message": "Offer data provided by Warframe Market (warframe.market)." },
   "appTitle": { "message": "WFMarket Sniper" },
-  "headerSubtitle": { "message": "Real-time price alerts" },
+  "headerSubtitle": { "message": "Automatic price alerts" },
   "statusLoading": { "message": "Loading…" },
 
   "settingsTitle": { "message": "Settings" },
@@ -96,13 +96,13 @@
   "alertRemove": { "message": "Remove from history" },
 
   "whyTitle": { "message": "Important information" },
-  "whyNewOrders": { "message": "New offers reach you instantly." },
-  "whyBackup": { "message": "Every 30 seconds the app checks whether an offer's price or seller changed. That is the normal delay." },
+  "whyNewOrders": { "message": "Offers are checked automatically every 10 seconds." },
+  "whyBackup": { "message": "A new offer or a price change can take up to 10 seconds to show up." },
   "whyClosed": { "message": "If you close Chrome or shut down your computer, there are no alerts until you return." },
   "whyLimits": { "message": "The site limits requests to avoid overload, so it does not poll all the time." },
 
   "footerNoChecks": { "message": "No checks yet" },
-  "footerRealtime": { "message": "Real time · check every 30 s" },
+  "footerRealtime": { "message": "Auto-check every 10 s" },
 
   "lastCheckNow": { "message": "Last check: just now" },
   "lastCheckAgo": {
@@ -140,26 +140,11 @@
   "errorDeleteAlert": { "message": "Could not delete the alert." },
   "errorUnknownAction": { "message": "Unknown action." },
 
-  "statusConnecting": { "message": "Connecting in real time…" },
-  "statusConnected": { "message": "Real-time connected" },
-  "statusReconnecting": { "message": "Reconnecting in real time…" },
-  "statusBackup": { "message": "Checking every 30 s" },
+  "statusBackup": { "message": "Auto-check every 10 s" },
   "statusPaused": { "message": "Watches paused" },
   "statusIdle": { "message": "No active watch" },
   "statusError": { "message": "Connection error" },
 
-  "errorSocketOpen": {
-    "message": "Could not open the WebSocket: $reason$",
-    "placeholders": { "reason": { "content": "$1" } }
-  },
-  "errorSubscribe": {
-    "message": "Subscription error: $reason$",
-    "placeholders": { "reason": { "content": "$1" } }
-  },
-  "errorSubscriptionRejected": {
-    "message": "Subscription rejected: $reason$",
-    "placeholders": { "reason": { "content": "$1" } }
-  },
   "warningSchedule": {
     "message": "Watch created, but the backup check could not be scheduled: $reason$",
     "placeholders": { "reason": { "content": "$1" } }

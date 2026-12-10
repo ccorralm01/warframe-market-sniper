@@ -1,7 +1,7 @@
-WFMARKET SNIPER — versión 0.5.0
+WFMARKET SNIPER — versión 0.5.1
 
 INSTALACIÓN Y ACTUALIZACIÓN
-1. Descomprime warframe-market-sniper.zip en una carpeta.
+1. Abre la carpeta del proyecto warframe-market-sniper.
 2. Abre Google Chrome y visita chrome://extensions
 3. Activa "Modo de desarrollador".
 4. Pulsa "Cargar descomprimida".
@@ -13,7 +13,7 @@ Para actualizar:
 2. Ve a chrome://extensions y pulsa "Recargar" en WFMarket Sniper.
 3. Los datos de chrome.storage.local (vigilancias, alertas y ajustes) se conservan.
 
-Requisito: Chrome 120 o superior (WebSocket en el service worker, alarmas de 30 s
+Requisito: Chrome 120 o superior (service worker, alarmas, revisión periódica
 y API de promesas de chrome.action/notifications).
 
 USO
@@ -68,21 +68,17 @@ VIGILANCIAS (MÁXIMO 10)
 - Cada vigilancia es independiente: su propio objeto, modo (comprar o vender), precio, alertas e historial.
 - No se puede crear dos veces la misma vigilancia (mismo objeto y mismo modo). Si se intenta, se avisa sin duplicarla.
 - Puedes pausar una vigilancia sin eliminarla, o eliminarla para liberar un hueco.
-- El límite de 10 mantiene el uso muy por debajo del límite del servidor: 10 vigilancias hacen unas 1.200 consultas/hora como máximo.
+- El límite de 10 mantiene el uso por debajo del límite del servidor: 10 vigilancias revisadas cada 10 s son unas 3.600 consultas/hora, es decir, 1 consulta por segundo de media (el límite público es 3/s).
+- Cada consulta pide solo las 5 mejores ofertas de compra y las 5 mejores de venta (`/top`), unos pocos KB. Pedir todas las ofertas de un objeto popular puede suponer más de 600 KB por consulta, así que se evita.
 
 CÓMO FUNCIONA
-1. Al crear una vigilancia se hace una consulta HTTP (`GET /v2/orders/item/{slug}`) para revisar las ofertas que ya existían.
-2. Después se abre una conexión WebSocket a `wss://ws.warframe.market/socket` con el subprotocolo `wfm` y se envía:
-   { "route": "@wfm|cmd/subscribe/newOrders", "payload": { "platform": "pc", "crossplay": false } }
-3. Las órdenes nuevas llegan empujadas por el servidor y se avisan al instante.
-4. La suscripción WebSocket es global: llegan órdenes de todos los objetos y la extensión filtra en local por el `itemId` de cada vigilancia.
-5. Cada 30 s se hace una revisión de respaldo por HTTP de todas las vigilancias. Sirve para:
-   - detectar cambios de precio de órdenes ya publicadas,
-   - detectar cambios de estado de usuario (por ejemplo, de `online` a `ingame`),
-   - recuperar órdenes perdidas si el WebSocket estuvo desconectado.
-6. Mientras hay alguna vigilancia activa se envía un latido cada 20 s. Chrome suspende el service worker tras 30 s sin actividad; el latido mantiene viva la conexión WebSocket. Por eso Chrome debe permanecer abierto.
-7. Todas las escrituras que dependen de una lectura previa pasan por una cola interna. Así una revisión HTTP, un evento WebSocket, un borrado de alerta o una edición de precio no se pisan ni pierden datos.
-8. Si Chrome suspende o reinicia el service worker, al despertar se recargan las vigilancias, se reabre el WebSocket, se recrea la alarma y se recupera el aviso del icono. La espera de 5 s de «Comprobar ahora» también se guarda.
+1. Al crear una vigilancia se hace una consulta HTTP (`GET /v2/orders/item/{slug}/top`) para revisar las mejores ofertas que ya existían.
+2. Mientras haya vigilancias activas, todas se revisan por HTTP cada 10 segundos. La primera consulta es inmediata y las siguientes se espacian 350 ms entre sí para no lanzarlas todas de golpe.
+3. Una orden nueva o un cambio de precio puede tardar hasta 10 segundos en detectarse. No hay WebSocket: Warframe Market responde `403 Forbidden` al handshake cuando el `Origin` es `chrome-extension://`, así que el socket no puede usarse desde una extensión y antes provocaba un «Reconectando…» permanente.
+4. La revisión detecta órdenes nuevas y ofertas que pasan a encajar con el límite (por ejemplo, tras un cambio de precio o de estado del usuario). Una oferta que ya generó una alerta no vuelve a avisar aunque cambie de precio.
+5. La alarma de 30 s es solo una red de seguridad: si Chrome suspende el service worker y se pierde el intervalo de 10 s, la alarma lo despierta y reanuda las revisiones.
+6. Todas las escrituras que dependen de una lectura previa pasan por una cola interna. Así una revisión HTTP, un borrado de alerta o una edición de precio no se pisan ni pierden datos.
+7. Si Chrome suspende o reinicia el service worker, al despertar se recargan las vigilancias, se recrea la alarma, se reanuda la revisión y se recupera el aviso del icono. La espera de 5 s de «Comprobar ahora» también se guarda.
 
 NOTIFICACIONES, SONIDO Y BADGE
 - Notificaciones de Chrome: una por cada oferta nueva que coincida. Se pueden desactivar sin afectar al historial.
@@ -96,12 +92,12 @@ REGLAS DE NEGOCIO
 - Vender: solo órdenes WTB (`type: "buy"`) con precio mayor o igual al límite.
 - Solo se aceptan usuarios con estado `ingame`. Se rechazan `online`, `offline` y estados ausentes o desconocidos.
 - Se deduplican las alertas por ID de orden. `seenOrders` evita repetir una orden aunque se cierre y se reabra Chrome.
-- Si una orden cambia de precio, la siguiente revisión puede generar una alerta nueva con el precio actualizado.
+- Si una oferta que aún no había encajado cambia hasta el límite, la siguiente revisión puede generar una alerta con el precio actual. Las ofertas que ya avisaron no se repiten.
 - Las órdenes malformadas o las respuestas inesperadas de la API se rechazan sin romper el resto de la revisión.
 
 ESTRUCTURA DEL PROYECTO
 - `manifest.json`: Manifest V3, nombre/descripción localizados, permisos y service worker.
-- `background.js`: orquestación del service worker. Carga vigilancias, gestiona la cola de estado, alarmas, WebSocket, HTTP, error/estado, badge, notificaciones y documento offscreen.
+- `background.js`: orquestación del service worker. Carga vigilancias, gestiona la cola de estado, alarmas, revisión HTTP periódica, error/estado, badge, notificaciones y documento offscreen.
 - `trade-rules.js`: reglas de negocio puras (`matchesOrder`, `pickBestAlert`, `buildWhisper`, `marketItemUrl`, normalización de intenciones). No toca chrome.* ni el DOM, por lo que se prueba de forma aislada.
 - `i18n.js`: carga `_locales/<idioma>/messages.json`, resuelve «auto», formatea sustituciones y expone `t()`.
 - `popup.html` / `popup.js` / `popup.css`: interfaz del popup, búsqueda de catálogo, vigilancias, historial, ajustes, idioma, sonido propio y badge leído.
@@ -131,14 +127,14 @@ La batería comprueba, entre otras cosas:
 - Rechazo del tipo de orden contrario y de usuarios que no estén `ingame`.
 - Órdenes malformadas, respuestas inesperadas y errores de red.
 - Creación, duplicados, límite de 10, pausa, eliminación y migración de datos antiguos.
-- Detección de órdenes nuevas, deduplicación y recuperación tras reiniciar el service worker.
+- Detección de órdenes nuevas mediante revisión HTTP, deduplicación y recuperación tras reiniciar el service worker.
 - Persistencia del cooldown, del badge y de `seenOrders`.
 - Sonido personalizado, vista previa, límites de tamaño y vuelta al pitido.
 - Portapapeles, notificaciones y formato exacto del mensaje en inglés.
 - Idioma automático (español/inglés), selector manual y enlaces por idioma.
 - Serialización de escrituras para que borrar el historial no resucite alertas.
 
-Las pruebas simulan chrome.*, fetch, WebSocket, notificaciones y el reloj. No sustituyen a una prueba manual en Chrome real.
+Las pruebas simulan chrome.*, fetch, alarmas, notificaciones y el reloj. No sustituyen a una prueba manual en Chrome real.
 
 SEGURIDAD Y PERMISOS
 - No se usa `eval()` ni ejecución dinámica de código.
@@ -151,7 +147,7 @@ SEGURIDAD Y PERMISOS
 
 LIMITACIONES CONOCIDAS
 - Chrome debe estar abierto; si se cierra o se suspende el equipo no hay avisos.
-- La revisión de respaldo puede tardar hasta 30 s en detectar un cambio de precio o de estado.
+- La revisión automática puede tardar hasta 10 s en detectar una oferta nueva o un cambio de precio o de estado.
 - La API pública de Warframe Market puede cambiar, limitar o rechazar solicitudes. Si ocurre, se muestra un error.
 - El sonido personalizado depende de que Chrome pueda decodificar el formato elegido. Si falla, se usa el pitido.
 - Las notificaciones nativas, el audio y el portapapeles se han probado con mocks; falta confirmarlos en una sesión real de Chrome.
@@ -159,13 +155,12 @@ LIMITACIONES CONOCIDAS
 - No se automatizan mensajes ni intercambios; solo se informa de oportunidades.
 
 PRIVACIDAD
-- No se envía ningún dato personal. Solo se consultan catálogo, órdenes y el flujo público de nuevas órdenes.
+- No se envía ningún dato personal. Solo se consultan el catálogo y las órdenes públicas.
 - La configuración, el audio personalizado y las alertas se guardan en chrome.storage.local.
 
 DOCUMENTACIÓN
 API: https://docs.warframe.market/docs/api/orders/
 Reglas: https://docs.warframe.market/docs/rules/overview/
-WebSockets: https://docs.warframe.market/docs/websockets/subscriptions/
 
 PROTOTIPO Y CRÉDITOS
 WFMarket Sniper es una extensión no asociada con Digital Extremes.
@@ -173,6 +168,15 @@ Los datos de ofertas los proporciona Warframe Market (https://warframe.market).
 Esta es una versión corregida del prototipo, no una publicación oficial.
 
 CAMBIOS
+Versión 0.5.1 (revisión sin WebSocket y mejoras visuales):
+- Corregido el estado «Reconectando en tiempo real…» permanente: Warframe Market responde 403 al WebSocket cuando el Origin es `chrome-extension://`. Ahora se usa revisión HTTP cada 10 s.
+- Se eliminaron los reintentos de WebSocket y los estados de conexión que ya no aplican.
+- Las consultas usan el endpoint ligero `/top`: 5 ofertas de compra y 5 de venta, unos pocos KB por objeto en lugar de más de 600 KB.
+- El límite de consultas sigue por debajo del permitido: 10 vigilancias suponen 1 consulta/s de media.
+- Textos de estado, ayuda y descripción actualizados para reflejar la revisión automática.
+- Selector de sonido rediseñado como tarjeta con botones claros, nombre del archivo, prueba y borrado.
+- Desplegables con flecha dorada, fondo oscuro y estados hover/foco coherentes.
+
 Versión 0.5.0 (auditoría y nuevas opciones):
 - Reglas de negocio extraídas a `trade-rules.js` y cubiertas con pruebas puras.
 - Cola de estado para evitar carreras entre HTTP, WebSocket, alertas y ajustes.

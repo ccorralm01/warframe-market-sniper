@@ -1,12 +1,12 @@
 {
   "extName": { "message": "WFMarket Sniper" },
-  "extDescription": { "message": "Vigila hasta 10 objetos en tiempo real por WebSocket y avisa solo cuando el precio encaja." },
+  "extDescription": { "message": "Vigila hasta 10 objetos y avisa solo cuando el precio encaja." },
 
   "appName": { "message": "WFMarket Sniper" },
   "disclaimer": { "message": "WFMarket Sniper es una extensión no asociada con Digital Extremes." },
   "credits": { "message": "Datos de ofertas proporcionados por Warframe Market (warframe.market)." },
   "appTitle": { "message": "WFMarket Sniper" },
-  "headerSubtitle": { "message": "Alertas de precios en tiempo real" },
+  "headerSubtitle": { "message": "Alertas de precios automáticas" },
   "statusLoading": { "message": "Cargando…" },
 
   "settingsTitle": { "message": "Ajustes" },
@@ -96,13 +96,13 @@
   "alertRemove": { "message": "Quitar del historial" },
 
   "whyTitle": { "message": "Información importante" },
-  "whyNewOrders": { "message": "Las ofertas nuevas te llegan al momento." },
-  "whyBackup": { "message": "Cada 30 segundos se revisa si cambió el precio o el vendedor de una oferta. Esa es la espera normal." },
+  "whyNewOrders": { "message": "Las ofertas se revisan automáticamente cada 10 segundos." },
+  "whyBackup": { "message": "Una oferta nueva o un cambio de precio puede tardar hasta 10 segundos en detectarse." },
   "whyClosed": { "message": "Si cierras Chrome o apagas el ordenador, no hay avisos hasta que vuelvas." },
   "whyLimits": { "message": "La web limita las consultas para no saturarse, así que no se pregunta todo el rato." },
 
   "footerNoChecks": { "message": "Sin comprobaciones todavía" },
-  "footerRealtime": { "message": "Tiempo real · revisión cada 30 s" },
+  "footerRealtime": { "message": "Revisión automática cada 10 s" },
 
   "lastCheckNow": { "message": "Última comprobación: ahora mismo" },
   "lastCheckAgo": {
@@ -140,26 +140,11 @@
   "errorDeleteAlert": { "message": "No se pudo borrar la alerta." },
   "errorUnknownAction": { "message": "Acción desconocida." },
 
-  "statusConnecting": { "message": "Conectando en tiempo real…" },
-  "statusConnected": { "message": "Tiempo real conectado" },
-  "statusReconnecting": { "message": "Reconectando en tiempo real…" },
-  "statusBackup": { "message": "Revisión cada 30 s" },
+  "statusBackup": { "message": "Revisión automática cada 10 s" },
   "statusPaused": { "message": "Vigilancias pausadas" },
   "statusIdle": { "message": "Sin vigilancia activa" },
   "statusError": { "message": "Error de conexión" },
 
-  "errorSocketOpen": {
-    "message": "No se pudo abrir el WebSocket: $reason$",
-    "placeholders": { "reason": { "content": "$1" } }
-  },
-  "errorSubscribe": {
-    "message": "Error al suscribirse: $reason$",
-    "placeholders": { "reason": { "content": "$1" } }
-  },
-  "errorSubscriptionRejected": {
-    "message": "Suscripción rechazada: $reason$",
-    "placeholders": { "reason": { "content": "$1" } }
-  },
   "warningSchedule": {
     "message": "Vigilancia creada, pero no se pudo programar la revisión de respaldo: $reason$",
     "placeholders": { "reason": { "content": "$1" } }

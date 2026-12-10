@@ -2,21 +2,20 @@ importScripts("i18n.js");
 importScripts("trade-rules.js");
 
 const API = "https://api.warframe.market/v2";
-const WS_URL = "wss://ws.warframe.market/socket";
-const WS_PROTOCOL = "wfm";
-const SUBSCRIBE_ROUTE = "@wfm|cmd/subscribe/newOrders";
-const NEW_ORDER_ROUTE = "@wfm|event/subscriptions/newOrder";
-// Mismo mercado que la versión anterior: PC y sin crossplay.
-const PLATFORM = "pc";
-const CROSSPLAY = false;
+// Warframe Market rechaza con 403 el WebSocket cuando el Origin es
+// chrome-extension:// (comprobado en el servidor). Por eso la extensión usa
+// revisión HTTP periódica en lugar de WebSocket.
+const POLL_SECONDS = 10;
+const POLL_MS = POLL_SECONDS * 1000;
 
-// Máximo de vigilancias a la vez. Cada una hace 1 consulta cada 30 s
-// (unas 120 por hora). Con 10 son 1.200/hora, muy por debajo del límite
-// del servidor, así que sigue siendo un número seguro.
+// Máximo de vigilancias a la vez. Cada una se revisa cada 10 s con el
+// endpoint /top, que devuelve como mucho 5 ofertas de venta y 5 de compra
+// en unos pocos KB. Con 10 vigilancias son 1 consulta/s de media, dentro
+// del límite público de 3/s, y un consumo de red muy contenido.
 const MAX_WATCHES = 10;
 
 // La alarma NO se usa para escanear cada pocos segundos: solo es la red de
-// seguridad que revive el service worker y revisa cambios cada 30 s.
+// seguridad que revive el service worker si el intervalo se ha perdido.
 const ALARM = "wfm-maintenance";
 const MAINTENANCE_SECONDS = 30;
 const MAINTENANCE_MINUTES = MAINTENANCE_SECONDS / 60;
@@ -24,11 +23,8 @@ const MAINTENANCE_MINUTES = MAINTENANCE_SECONDS / 60;
 const REQUEST_GAP_MS = 350;
 // Espera mínima entre comprobaciones manuales para no saturar la API.
 const MANUAL_CHECK_COOLDOWN_MS = 5000;
-// Chrome suspende el service worker tras 30 s sin actividad. Un latido cada
-// 20 s mantiene viva la conexión WebSocket y, con ella, el tiempo real.
-const KEEPALIVE_MS = 20000;
 const REQUEST_TIMEOUT_MS = 8000;
-const CLIENT_HEADER = "WFMarketSniper/0.5.0";
+const CLIENT_HEADER = "WFMarketSniper/0.5.1";
 // Límites de memoria local para no crecer sin control.
 const MAX_SEEN_ORDERS = 1000;
 const MAX_ALERTS = 100;
@@ -65,13 +61,8 @@ const DEFAULT_SETTINGS = {
 
 let activeWatches = [];
 let hasWatches = false;
-let socket = null;
-let subscribeId = null;
-let reconnectAttempts = 0;
-let reconnectTimer = null;
-let keepaliveTimer = null;
 let checkInProgress = null;
-let lastSnapshotAt = 0;
+let pollTimer = null;
 let stateQueue = Promise.resolve();
 
 chrome.runtime.onInstalled.addListener(async () => {
@@ -192,8 +183,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         } catch (error) {
           warning = t("warningSchedule", [String(error.message || error)]);
         }
-        startKeepalive();
-        ensureSocket();
+        startPolling();
         // Primera comprobación inmediata: las ofertas que ya existen también generan alerta.
         // La vigilancia ya está guardada; un fallo al consultar la API no debe
         // hacer que la interfaz informe erróneamente de que no se creó.
@@ -220,11 +210,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           await setLastError(error);
         }
         if (activeWatches.length) {
-          ensureSocket();
-          startKeepalive();
+          startPolling();
         } else {
-          closeSocket();
-          stopKeepalive();
+          stopPolling();
           await setStatus(hasWatches ? "paused" : "idle");
           await setLastError(null);
         }
@@ -331,16 +319,14 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         });
         await loadActiveWatches();
         if (activeWatches.length) {
-          ensureSocket();
-          startKeepalive();
+          startPolling();
           try {
             await syncAlarm(true);
           } catch (error) {
             await setLastError(error);
           }
         } else {
-          closeSocket();
-          stopKeepalive();
+          stopPolling();
           try {
             await syncAlarm(false);
           } catch (error) {
@@ -490,11 +476,9 @@ async function refreshRuntime() {
   await syncAlarm(activeWatches.length > 0);
   await refreshBadge();
   if (activeWatches.length) {
-    ensureSocket();
-    startKeepalive();
+    startPolling();
   } else {
-    closeSocket();
-    stopKeepalive();
+    stopPolling();
     await setStatus(hasWatches ? "paused" : "idle");
   }
 }
@@ -544,153 +528,37 @@ async function pruneWatchData(watches) {
   });
 }
 
-function isSocketOpen() {
-  return Boolean(socket && socket.readyState === WebSocket.OPEN);
-}
-
-function ensureSocket() {
+// Revisión periódica por HTTP. Es la única vía fiable: el servidor de
+// Warframe Market devuelve 403 al WebSocket cuando el Origin es
+// chrome-extension://, así que reintentar el socket solo producía un
+// "Reconectando..." eterno.
+function startPolling() {
   if (!activeWatches.length) {
-    closeSocket();
+    stopPolling();
     return;
   }
-  if (socket && (socket.readyState === WebSocket.OPEN || socket.readyState === WebSocket.CONNECTING)) return;
-
-  closeSocket();
-  let ws;
-  try {
-    ws = new WebSocket(WS_URL, WS_PROTOCOL);
-  } catch (error) {
-    setStatus("error");
-    setLastError(new Error(t("errorSocketOpen", [String(error.message || error)])));
-    scheduleReconnect();
-    return;
-  }
-  socket = ws;
-  setStatus("connecting");
-
-  ws.addEventListener("open", () => {
-    if (socket !== ws) return;
-    reconnectAttempts = 0;
-    subscribeId = crypto.randomUUID();
-    try {
-      ws.send(JSON.stringify({
-        route: SUBSCRIBE_ROUTE,
-        id: subscribeId,
-        payload: { platform: PLATFORM, crossplay: CROSSPLAY }
-      }));
-    } catch (error) {
-      setStatus("error");
-      setLastError(new Error(t("errorSubscribe", [String(error.message || error)])));
-      closeSocket();
-      scheduleReconnect();
-    }
-  });
-
-  ws.addEventListener("message", (event) => handleSocketMessage(event.data));
-
-  ws.addEventListener("close", () => {
-    // Ignora el cierre de un socket antiguo que ya fue reemplazado.
-    if (socket !== ws) return;
-    socket = null;
-    subscribeId = null;
-    if (activeWatches.length) {
-      setStatus("reconnecting");
-      scheduleReconnect();
-    }
-  });
-
-  ws.addEventListener("error", () => {
-    // El evento "close" que viene después se encarga de reconectar.
-  });
-}
-
-function closeSocket() {
-  const old = socket;
-  socket = null;
-  subscribeId = null;
-  clearTimeout(reconnectTimer);
-  reconnectTimer = null;
-  if (old) {
-    try { old.close(); } catch (_) {}
-  }
-}
-
-function scheduleReconnect() {
-  if (!activeWatches.length || reconnectTimer) return;
-  const delayMs = Math.min(30000, 1000 * Math.pow(2, reconnectAttempts));
-  reconnectAttempts += 1;
-  reconnectTimer = setTimeout(() => {
-    reconnectTimer = null;
-    ensureSocket();
-  }, delayMs);
-}
-
-function startKeepalive() {
-  if (keepaliveTimer || !activeWatches.length) return;
-  keepaliveTimer = setInterval(() => {
+  if (pollTimer) return;
+  setStatus("backup");
+  pollTimer = setInterval(() => {
     if (!activeWatches.length) {
-      stopKeepalive();
+      stopPolling();
       return;
     }
-    // Cualquier llamada a la API de extensiones reinicia el temporizador de
-    // inactividad del service worker. Así el WebSocket no se cierra solo.
-    chrome.runtime.getPlatformInfo().catch(() => {});
-    ensureSocket();
-  }, KEEPALIVE_MS);
+    // runMaintenance lee storage y consulta la API: esas llamadas también
+    // mantienen despierto el service worker mientras Chrome esté abierto.
+    runMaintenance().catch(error => setLastError(error));
+  }, POLL_MS);
 }
 
-function stopKeepalive() {
-  clearInterval(keepaliveTimer);
-  keepaliveTimer = null;
-}
-
-function handleSocketMessage(raw) {
-  let message;
-  try {
-    message = JSON.parse(raw);
-  } catch (error) {
-    console.warn("WFMarket Sniper: mensaje WebSocket no válido", error);
-    return;
-  }
-  if (!message || typeof message.route !== "string") return;
-
-  if (message.route === NEW_ORDER_ROUTE) {
-    const order = message.payload;
-    if (!order) return;
-    const itemId = order.itemId || order.item?.id;
-    const slug = order.item?.slug;
-    // La suscripción es global: llegan órdenes de todos los objetos.
-    const matches = activeWatches.filter(w =>
-      itemId ? w.itemId === itemId : (slug && w.slug === slug)
-    );
-    for (const watch of matches) {
-      enqueueProcess(watch, [order]).catch(error => setLastError(error));
-    }
-    return;
-  }
-
-  if (message.route === `${SUBSCRIBE_ROUTE}:ok`) {
-    setStatus("connected");
-    // Al conectar (o reconectar) se recupera lo que pudiera haberse perdido.
-    // Si la revisión acaba de hacerse, no se repite la consulta.
-    if (activeWatches.length && Date.now() - lastSnapshotAt > 5000) {
-      checkAllWatches().catch(error => setLastError(error));
-    }
-    return;
-  }
-
-  if (message.route === `${SUBSCRIBE_ROUTE}:error`) {
-    if (message.payload === "app.errors.alreadySubscribed") {
-      setStatus("connected");
-    } else {
-      setStatus("error");
-      setLastError(new Error(t("errorSubscriptionRejected", [String(message.payload || "?")])));
-    }
+function stopPolling() {
+  if (pollTimer) {
+    clearInterval(pollTimer);
+    pollTimer = null;
   }
 }
 
-// Serializa el procesado de órdenes para que la foto HTTP y los eventos
-// WebSocket no compitan al leer/escribir seenOrders y alerts.
+// Serializa el procesado de órdenes para que dos revisiones HTTP no compitan
+// al leer/escribir seenOrders y alerts.
 // (La implementación vive junto a enqueueState, más arriba.)
 
 async function checkNow() {
@@ -699,35 +567,27 @@ async function checkNow() {
     await setStatus(hasWatches ? "paused" : "idle");
     return;
   }
-  ensureSocket();
-  startKeepalive();
+  startPolling();
   try {
     await checkAllWatches();
   } catch (error) {
     await setLastError(error);
     throw error;
   }
-  if (!isSocketOpen()) {
-    await setStatus("backup");
-  }
+  await setStatus("backup");
 }
 
 async function runMaintenance() {
   await loadActiveWatches();
   if (!activeWatches.length) {
-    closeSocket();
-    stopKeepalive();
+    stopPolling();
     await syncAlarm(false);
     await setStatus(hasWatches ? "paused" : "idle");
     return;
   }
-  ensureSocket();
-  startKeepalive();
+  startPolling();
   try {
     await checkAllWatches();
-    if (!isSocketOpen()) {
-      await setStatus("backup");
-    }
   } catch (error) {
     await setLastError(error);
   }
@@ -741,7 +601,6 @@ function checkAllWatches() {
 }
 
 async function doCheckAllWatches() {
-  lastSnapshotAt = Date.now();
   const watches = activeWatches.slice();
   let firstError = null;
   for (let i = 0; i < watches.length; i++) {
@@ -836,14 +695,20 @@ async function getItems() {
   return items;
 }
 
-// Petición HTTP de foto/reconciliación de un objeto.
+// Petición HTTP ligera: solo las mejores ofertas de compra y venta del objeto.
+// Pedir todas las órdenes puede devolver más de 600 KB y 1.300 ofertas; /top
+// responde en unos pocos KB y basta para saber si alguna oferta encaja.
 async function checkOneWatch(watch) {
-  lastSnapshotAt = Date.now();
-  const url = `${API}/orders/item/${encodeURIComponent(watch.slug)}`;
+  const url = `${API}/orders/item/${encodeURIComponent(watch.slug)}/top`;
   let response;
   try {
     response = await fetch(url, {
-      headers: { "Accept": "application/json", "Language": CATALOG_LANG, "X-Client": CLIENT_HEADER },
+      headers: {
+        "Accept": "application/json",
+        "Language": CATALOG_LANG,
+        "Platform": "pc",
+        "X-Client": CLIENT_HEADER
+      },
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
     });
   } catch (error) {
@@ -857,7 +722,14 @@ async function checkOneWatch(watch) {
   } catch (error) {
     throw new Error(t("errorUnexpectedResponse"));
   }
-  const orders = Array.isArray(json?.data) ? json.data : null;
+  const data = json?.data;
+  // /top devuelve { sell: [], buy: [] }; se acepta también un array por si
+  // el servidor o una prueba antigua usan el formato de /orders/item.
+  const orders = Array.isArray(data)
+    ? data
+    : (data && (Array.isArray(data.sell) || Array.isArray(data.buy))
+      ? [...(data.sell || []), ...(data.buy || [])]
+      : null);
   if (!orders) throw new Error(t("errorUnexpectedResponse"));
   await enqueueProcess(watch, orders);
 }
@@ -953,7 +825,7 @@ async function processOrders(watch, orders) {
   }
 }
 
-// Al despertar el service worker, reconecta el WebSocket y recrea la alarma.
+// Al despertar el service worker, recarga las vigilancias y recrea la alarma.
 (async () => {
   try {
     await i18nReady;
