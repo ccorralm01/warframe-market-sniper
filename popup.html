@@ -94,13 +94,22 @@
       <p class="hint" data-i18n="languageHint"></p>
       <hr class="settings-sep">
       <label class="setting"><input type="checkbox" id="sound-enabled" checked> <span data-i18n="settingsSound"></span></label>
-      <label for="sound-file" data-i18n="settingsSoundCustom"></label>
-      <div class="sound-row">
-        <input id="sound-file" type="file" accept="audio/*">
-        <button id="preview-sound" class="text-button" data-i18n="previewSound"></button>
-        <button id="reset-sound" class="text-button" data-i18n="resetSound" disabled></button>
+      <span class="sound-label" data-i18n="settingsSoundCustom"></span>
+      <div id="sound-card" class="sound-card">
+        <div class="sound-head">
+          <span class="sound-icon" aria-hidden="true">♪</span>
+          <div class="sound-text">
+            <span id="sound-name" class="sound-name"></span>
+            <span class="sound-formats" data-i18n="soundFormats"></span>
+          </div>
+        </div>
+        <div class="sound-actions">
+          <input id="sound-file" class="sound-file-input" type="file" accept="audio/*">
+          <label for="sound-file" class="sound-button accent" data-i18n="chooseSound"></label>
+          <button id="preview-sound" class="sound-button" data-i18n="previewSound"></button>
+          <button id="reset-sound" class="sound-button danger" data-i18n="resetSound" disabled></button>
+        </div>
       </div>
-      <p id="sound-name" class="hint"></p>
       <label class="setting"><input type="checkbox" id="notifications-enabled" checked> <span data-i18n="settingsNotifications"></span></label>
       <label class="setting"><input type="checkbox" id="clipboard-enabled"> <span data-i18n="settingsClipboard"></span></label>
       <p class="hint" data-i18n="settingsClipboardHint"></p>

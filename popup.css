@@ -16,9 +16,23 @@
 .settings-section{padding:14px 18px;border-bottom:1px solid #293241}
 .setting{display:flex;align-items:center;gap:8px;color:#d9e2ef;font-size:12px;margin:8px 0;cursor:pointer}
 .setting input[type=checkbox]{width:16px;height:16px;padding:0;margin:0;flex:0 0 auto;accent-color:#d7a93b;cursor:pointer}
-.sound-row{display:flex;align-items:center;gap:8px;margin:4px 0 0;flex-wrap:wrap}
-.sound-row input[type=file]{flex:1;min-width:160px;padding:5px;font-size:10px}
-.sound-row .text-button{white-space:nowrap}
+.sound-label{display:block;color:#aab6c6;font-size:11px;margin:10px 0 4px}
+.sound-card{margin-top:4px;padding:10px;border:1px solid #2c394b;border-radius:10px;background:linear-gradient(180deg,#1a2230,#161d29)}
+.sound-head{display:flex;align-items:center;gap:10px;min-width:0}
+.sound-icon{width:34px;height:34px;flex:0 0 auto;border-radius:9px;background:#2a3342;color:#e4bd5b;display:grid;place-items:center;font-size:18px}
+.sound-card.has-sound .sound-icon{background:#3a3320;color:#f5d98b}
+.sound-text{min-width:0;display:grid;gap:2px}
+.sound-name{font-size:12px;color:#eef2f8;font-weight:bold;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sound-formats{font-size:10px;color:#8b98aa}
+.sound-actions{display:flex;align-items:center;gap:7px;margin-top:9px;flex-wrap:wrap}
+.sound-file-input{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+.sound-file-input:focus-visible + .sound-button{outline:2px solid #d7a93b;outline-offset:2px}
+.sound-button{display:inline-flex;align-items:center;justify-content:center;border:1px solid #354153;border-radius:7px;background:#202a39;color:#d9e2ef;font-size:10px;font-weight:bold;line-height:1;padding:7px 10px;margin:0;cursor:pointer}
+.sound-button:hover{border-color:#d7a93b;color:#f5d98b}
+.sound-button.accent{background:#2a2517;border-color:#5c4a1c;color:#f2d17d}
+.sound-button.danger{color:#ffb3b3}
+.sound-button.danger:hover{border-color:#7a3c3c;color:#ff9292}
+.sound-button:disabled,.sound-button:disabled:hover{opacity:.4;border-color:#354153;color:#8b98aa;cursor:not-allowed}
 .settings-section code{color:#e4bd5b;font-size:10px;word-break:break-word}
 .settings-sep{border:0;border-top:1px solid #293241;margin:12px 0}
 .alert-filters{display:flex;gap:8px;margin-top:10px}

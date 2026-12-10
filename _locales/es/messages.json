@@ -18,6 +18,8 @@
   "back": { "message": "← Volver" },
   "settingsSound": { "message": "Alerta acústica" },
   "settingsSoundCustom": { "message": "Tu sonido" },
+  "chooseSound": { "message": "Elegir archivo" },
+  "soundFormats": { "message": "MP3, WAV, OGG, M4A… · máx. 2 MB" },
   "soundDefault": { "message": "Sonido actual: pitido por defecto." },
   "soundUsing": {
     "message": "Sonido actual: $name$.",

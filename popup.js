@@ -229,6 +229,7 @@ function renderSound(settings) {
   const name = settings?.customSoundName || t("settingsSoundCustom");
   $("sound-name").textContent = hasCustom ? t("soundUsing", [name]) : t("soundDefault");
   $("reset-sound").disabled = !hasCustom;
+  $("sound-card").classList.toggle("has-sound", hasCustom);
 }
 
 function renderSettings(settings) {

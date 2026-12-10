@@ -18,6 +18,8 @@
   "back": { "message": "← Back" },
   "settingsSound": { "message": "Sound alert" },
   "settingsSoundCustom": { "message": "Your sound" },
+  "chooseSound": { "message": "Choose file" },
+  "soundFormats": { "message": "MP3, WAV, OGG, M4A… · 2 MB max" },
   "soundDefault": { "message": "Current sound: default beep." },
   "soundUsing": {
     "message": "Current sound: $name$.",
