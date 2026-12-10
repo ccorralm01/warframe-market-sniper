@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "__MSG_extName__",
-  "version": "0.5.1",
+  "version": "0.6.0",
   "minimum_chrome_version": "120",
   "description": "__MSG_extDescription__",
   "default_locale": "en",
@@ -13,11 +13,19 @@
     "clipboardWrite"
   ],
   "host_permissions": [
-    "https://api.warframe.market/*"
+    "https://api.warframe.market/*",
+    "https://warframe.market/*"
   ],
   "background": {
     "service_worker": "background.js"
   },
+  "content_scripts": [
+    {
+      "matches": ["https://warframe.market/*"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ],
   "action": {
     "default_title": "__MSG_extName__",
     "default_popup": "popup.html",

@@ -96,8 +96,8 @@
   "alertRemove": { "message": "Quitar del historial" },
 
   "whyTitle": { "message": "Información importante" },
-  "whyNewOrders": { "message": "Las ofertas se revisan automáticamente cada 10 segundos." },
-  "whyBackup": { "message": "Una oferta nueva o un cambio de precio puede tardar hasta 10 segundos en detectarse." },
+  "whyNewOrders": { "message": "Las alertas llegan al instante si tienes warframe.market abierto; si no, se revisan cada 10 segundos." },
+  "whyBackup": { "message": "Con warframe.market abierto, una oferta nueva aparece al momento; sin la web, puede tardar hasta 10 segundos." },
   "whyClosed": { "message": "Si cierras Chrome o apagas el ordenador, no hay avisos hasta que vuelvas." },
   "whyLimits": { "message": "La web limita las consultas para no saturarse, así que no se pregunta todo el rato." },
 
@@ -141,6 +141,7 @@
   "errorUnknownAction": { "message": "Acción desconocida." },
 
   "statusBackup": { "message": "Revisión automática cada 10 s" },
+  "statusLive": { "message": "Tiempo real (warframe.market abierto)" },
   "statusPaused": { "message": "Vigilancias pausadas" },
   "statusIdle": { "message": "Sin vigilancia activa" },
   "statusError": { "message": "Error de conexión" },

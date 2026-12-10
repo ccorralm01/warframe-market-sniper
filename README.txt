@@ -1,4 +1,4 @@
-WFMARKET SNIPER — versión 0.5.1
+WFMARKET SNIPER — versión 0.6.0
 
 INSTALACIÓN Y ACTUALIZACIÓN
 1. Abre la carpeta del proyecto warframe-market-sniper.
@@ -70,15 +70,18 @@ VIGILANCIAS (MÁXIMO 10)
 - Puedes pausar una vigilancia sin eliminarla, o eliminarla para liberar un hueco.
 - El límite de 10 mantiene el uso por debajo del límite del servidor: 10 vigilancias revisadas cada 10 s son unas 3.600 consultas/hora, es decir, 1 consulta por segundo de media (el límite público es 3/s).
 - Cada consulta pide solo las 5 mejores ofertas de compra y las 5 mejores de venta (`/top`), unos pocos KB. Pedir todas las ofertas de un objeto popular puede suponer más de 600 KB por consulta, así que se evita.
+- Si tienes una pestaña de warframe.market abierta, las ofertas nuevas llegan al instante por WebSocket; el sondeo HTTP pasa a ser una reconciliación cada 30 s.
 
 CÓMO FUNCIONA
 1. Al crear una vigilancia se hace una consulta HTTP (`GET /v2/orders/item/{slug}/top`) para revisar las mejores ofertas que ya existían.
-2. Mientras haya vigilancias activas, todas se revisan por HTTP cada 10 segundos. La primera consulta es inmediata y las siguientes se espacian 350 ms entre sí para no lanzarlas todas de golpe.
-3. Una orden nueva o un cambio de precio puede tardar hasta 10 segundos en detectarse. No hay WebSocket: Warframe Market responde `403 Forbidden` al handshake cuando el `Origin` es `chrome-extension://`, así que el socket no puede usarse desde una extensión y antes provocaba un «Reconectando…» permanente.
-4. La revisión detecta órdenes nuevas y ofertas que pasan a encajar con el límite (por ejemplo, tras un cambio de precio o de estado del usuario). Una oferta que ya generó una alerta no vuelve a avisar aunque cambie de precio.
-5. La alarma de 30 s es solo una red de seguridad: si Chrome suspende el service worker y se pierde el intervalo de 10 s, la alarma lo despierta y reanuda las revisiones.
-6. Todas las escrituras que dependen de una lectura previa pasan por una cola interna. Así una revisión HTTP, un borrado de alerta o una edición de precio no se pisan ni pierden datos.
-7. Si Chrome suspende o reinicia el service worker, al despertar se recargan las vigilancias, se recrea la alarma, se reanuda la revisión y se recupera el aviso del icono. La espera de 5 s de «Comprobar ahora» también se guarda.
+2. Si hay una pestaña de warframe.market abierta, un content script abre el WebSocket desde la propia web (con `Origin: https://warframe.market`, que el servidor sí acepta) y reenvía cada orden nueva al service worker. Así la alerta llega al instante.
+3. El WebSocket solo avisa de órdenes nuevas. Para detectar cambios de precio o de estado se sigue haciendo una revisión HTTP, espaciada cada 30 s mientras el WebSocket está conectado.
+4. Sin ninguna pestaña de warframe.market abierta, todas las vigilancias se revisan por HTTP cada 10 segundos. La primera consulta es inmediata y las siguientes se espacian 350 ms entre sí para no lanzarlas todas de golpe.
+5. Una orden nueva o un cambio de precio puede tardar hasta 10 segundos en detectarse si no hay WebSocket. Con la web abierta, la orden nueva es instantánea.
+6. La revisión detecta órdenes nuevas y ofertas que pasan a encajar con el límite (por ejemplo, tras un cambio de precio o de estado del usuario). Una oferta que ya generó una alerta no vuelve a avisar aunque cambie de precio.
+7. La alarma de 30 s es solo una red de seguridad: si Chrome suspende el service worker y se pierde el intervalo, la alarma lo despierta y reanuda las revisiones. El content script también envía un latido cada 20 s mientras la pestaña está abierta.
+8. Todas las escrituras que dependen de una lectura previa pasan por una cola interna. Así un evento WebSocket, una revisión HTTP, un borrado de alerta o una edición de precio no se pisan ni pierden datos.
+9. Si Chrome suspende o reinicia el service worker, al despertar se recargan las vigilancias, se recrea la alarma, se reanuda la revisión y se recupera el aviso del icono. La espera de 5 s de «Comprobar ahora» también se guarda.
 
 NOTIFICACIONES, SONIDO Y BADGE
 - Notificaciones de Chrome: una por cada oferta nueva que coincida. Se pueden desactivar sin afectar al historial.
@@ -96,8 +99,9 @@ REGLAS DE NEGOCIO
 - Las órdenes malformadas o las respuestas inesperadas de la API se rechazan sin romper el resto de la revisión.
 
 ESTRUCTURA DEL PROYECTO
-- `manifest.json`: Manifest V3, nombre/descripción localizados, permisos y service worker.
-- `background.js`: orquestación del service worker. Carga vigilancias, gestiona la cola de estado, alarmas, revisión HTTP periódica, error/estado, badge, notificaciones y documento offscreen.
+- `manifest.json`: Manifest V3, nombre/descripción localizados, permisos, service worker y content script.
+- `background.js`: orquestación del service worker. Carga vigilancias, gestiona la cola de estado, alarmas, eventos WebSocket reenviados, revisión HTTP periódica, error/estado, badge, notificaciones y documento offscreen.
+- `content.js`: content script que se inyecta en warframe.market, abre el WebSocket con el `Origin` correcto, se suscribe a las órdenes nuevas y las reenvía al service worker. Solo se conecta si hay alguna vigilancia activa.
 - `trade-rules.js`: reglas de negocio puras (`matchesOrder`, `pickBestAlert`, `buildWhisper`, `marketItemUrl`, normalización de intenciones). No toca chrome.* ni el DOM, por lo que se prueba de forma aislada.
 - `i18n.js`: carga `_locales/<idioma>/messages.json`, resuelve «auto», formatea sustituciones y expone `t()`.
 - `popup.html` / `popup.js` / `popup.css`: interfaz del popup, búsqueda de catálogo, vigilancias, historial, ajustes, idioma, sonido propio y badge leído.
@@ -128,13 +132,14 @@ La batería comprueba, entre otras cosas:
 - Órdenes malformadas, respuestas inesperadas y errores de red.
 - Creación, duplicados, límite de 10, pausa, eliminación y migración de datos antiguos.
 - Detección de órdenes nuevas mediante revisión HTTP, deduplicación y recuperación tras reiniciar el service worker.
+- Eventos del WebSocket reenviados por el content script: coincidencia por objeto, filtro `ingame` y aviso instantáneo.
 - Persistencia del cooldown, del badge y de `seenOrders`.
 - Sonido personalizado, vista previa, límites de tamaño y vuelta al pitido.
 - Portapapeles, notificaciones y formato exacto del mensaje en inglés.
 - Idioma automático (español/inglés), selector manual y enlaces por idioma.
 - Serialización de escrituras para que borrar el historial no resucite alertas.
 
-Las pruebas simulan chrome.*, fetch, alarmas, notificaciones y el reloj. No sustituyen a una prueba manual en Chrome real.
+Las pruebas simulan chrome.*, fetch, alarmas, notificaciones, eventos del content script y el reloj. No sustituyen a una prueba manual en Chrome real.
 
 SEGURIDAD Y PERMISOS
 - No se usa `eval()` ni ejecución dinámica de código.
@@ -142,12 +147,15 @@ SEGURIDAD Y PERMISOS
 - El popup escapa el HTML dinámico y solo genera enlaces `https://warframe.market` verificados.
 - Los mensajes entre componentes se validan por tipo y estructura.
 - Permisos: `storage`, `alarms`, `notifications`, `offscreen` y `clipboardWrite`.
-- Host permission: solo `https://api.warframe.market/*`. No se piden permisos para toda la web.
+- Host permissions: `https://api.warframe.market/*` para la API y `https://warframe.market/*` para que el content script pueda abrir el WebSocket de la propia web. No se piden permisos para toda la web.
+- El content script solo se inyecta en `https://warframe.market/*` y solo abre el socket si hay alguna vigilancia activa.
 - No hay credenciales, tokens ni secretos.
 
 LIMITACIONES CONOCIDAS
 - Chrome debe estar abierto; si se cierra o se suspende el equipo no hay avisos.
-- La revisión automática puede tardar hasta 10 s en detectar una oferta nueva o un cambio de precio o de estado.
+- El tiempo real necesita al menos una pestaña de warframe.market abierta. Sin ella, la revisión automática puede tardar hasta 10 s en detectar una oferta nueva o un cambio de precio o de estado.
+- Con warframe.market abierto, las órdenes nuevas son instantáneas, pero los cambios de precio o de estado de una oferta ya publicada pueden tardar hasta 30 s (reconciliación HTTP).
+- El WebSocket de Warframe Market puede cambiar de protocolo o de permisos. Si deja de funcionar, la extensión sigue avisando por HTTP cada 10 s.
 - La API pública de Warframe Market puede cambiar, limitar o rechazar solicitudes. Si ocurre, se muestra un error.
 - El sonido personalizado depende de que Chrome pueda decodificar el formato elegido. Si falla, se usa el pitido.
 - Las notificaciones nativas, el audio y el portapapeles se han probado con mocks; falta confirmarlos en una sesión real de Chrome.
@@ -168,6 +176,14 @@ Los datos de ofertas los proporciona Warframe Market (https://warframe.market).
 Esta es una versión corregida del prototipo, no una publicación oficial.
 
 CAMBIOS
+Versión 0.6.0 (tiempo real con content script):
+- Se recupera el WebSocket para las órdenes nuevas. Warframe Market solo acepta el socket si el `Origin` es `https://warframe.market`, así que lo abre un content script en la propia web.
+- El content script se suscribe a las órdenes nuevas, las reenvía al service worker y mantiene viva la conexión con un latido cada 20 s.
+- Si no hay ninguna pestaña de warframe.market abierta, se mantiene la revisión HTTP cada 10 s como respaldo.
+- Con el WebSocket conectado, la revisión HTTP se espacia a 30 s para detectar cambios de precio o de estado.
+- Nuevo estado «Tiempo real (warframe.market abierto)» y textos de ayuda actualizados.
+- El content script solo se conecta si hay vigilancias activas y solo se inyecta en warframe.market.
+
 Versión 0.5.1 (revisión sin WebSocket y mejoras visuales):
 - Corregido el estado «Reconectando en tiempo real…» permanente: Warframe Market responde 403 al WebSocket cuando el Origin es `chrome-extension://`. Ahora se usa revisión HTTP cada 10 s.
 - Se eliminaron los reintentos de WebSocket y los estados de conexión que ya no aplican.

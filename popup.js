@@ -184,6 +184,7 @@ $("check").addEventListener("click", async () => {
 });
 
 const STATUS_KEYS = {
+  live: "statusLive",
   connecting: "statusBackup",
   connected: "statusBackup",
   reconnecting: "statusBackup",
@@ -199,7 +200,8 @@ function statusLabel(status) {
 function statusClass(status) {
   const text = String(status || "").toLowerCase();
   if (text.startsWith("error")) return "status bad";
-  // "backup" es ahora el estado normal: la revisión automática está activa.
+  // "live" = WebSocket de warframe.market abierto; "backup" = revisión HTTP.
+  if (text === "live") return "status live";
   if (text === "backup" || text === "connected") return "status";
   if (text === "connecting" || text === "reconnecting") return "status warn";
   return "status off";

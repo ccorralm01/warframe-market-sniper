@@ -96,8 +96,8 @@
   "alertRemove": { "message": "Remove from history" },
 
   "whyTitle": { "message": "Important information" },
-  "whyNewOrders": { "message": "Offers are checked automatically every 10 seconds." },
-  "whyBackup": { "message": "A new offer or a price change can take up to 10 seconds to show up." },
+  "whyNewOrders": { "message": "Alerts arrive instantly while warframe.market is open; otherwise offers are checked every 10 seconds." },
+  "whyBackup": { "message": "With warframe.market open, a new offer shows up instantly; without it, it can take up to 10 seconds." },
   "whyClosed": { "message": "If you close Chrome or shut down your computer, there are no alerts until you return." },
   "whyLimits": { "message": "The site limits requests to avoid overload, so it does not poll all the time." },
 
@@ -141,6 +141,7 @@
   "errorUnknownAction": { "message": "Unknown action." },
 
   "statusBackup": { "message": "Auto-check every 10 s" },
+  "statusLive": { "message": "Real-time (warframe.market open)" },
   "statusPaused": { "message": "Watches paused" },
   "statusIdle": { "message": "No active watch" },
   "statusError": { "message": "Connection error" },

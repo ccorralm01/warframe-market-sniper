@@ -2,11 +2,18 @@ importScripts("i18n.js");
 importScripts("trade-rules.js");
 
 const API = "https://api.warframe.market/v2";
-// Warframe Market rechaza con 403 el WebSocket cuando el Origin es
-// chrome-extension:// (comprobado en el servidor). Por eso la extensión usa
-// revisión HTTP periódica en lugar de WebSocket.
+// El WebSocket da alertas instantáneas, pero Warframe Market solo lo acepta si
+// el Origin es https://warframe.market (rechaza chrome-extension:// con 403).
+// Por eso lo abre un content script en la propia web (content.js) y reenvía
+// los eventos aquí. Sin una pestaña de warframe.market abierta, se usa
+// revisión HTTP cada 10 s como respaldo.
 const POLL_SECONDS = 10;
 const POLL_MS = POLL_SECONDS * 1000;
+// Con el WebSocket conectado, la revisión HTTP se espacia: solo hace falta
+// para detectar cambios de precio o de estado, porque el socket únicamente
+// avisa de órdenes nuevas.
+const SOCKET_STALE_MS = 45000;
+const LIVE_RECONCILE_MS = 30000;
 
 // Máximo de vigilancias a la vez. Cada una se revisa cada 10 s con el
 // endpoint /top, que devuelve como mucho 5 ofertas de venta y 5 de compra
@@ -24,7 +31,7 @@ const REQUEST_GAP_MS = 350;
 // Espera mínima entre comprobaciones manuales para no saturar la API.
 const MANUAL_CHECK_COOLDOWN_MS = 5000;
 const REQUEST_TIMEOUT_MS = 8000;
-const CLIENT_HEADER = "WFMarketSniper/0.5.1";
+const CLIENT_HEADER = "WFMarketSniper/0.6.0";
 // Límites de memoria local para no crecer sin control.
 const MAX_SEEN_ORDERS = 1000;
 const MAX_ALERTS = 100;
@@ -64,6 +71,10 @@ let hasWatches = false;
 let checkInProgress = null;
 let pollTimer = null;
 let stateQueue = Promise.resolve();
+// Pestañas de warframe.market con el WebSocket abierto: id -> último latido.
+const socketTabs = new Map();
+let socketLive = false;
+let lastHttpCheckAt = 0;
 
 chrome.runtime.onInstalled.addListener(async () => {
   await i18nReady;
@@ -124,6 +135,31 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       // Mensajes dirigidos al documento offscreen (sonido y portapapeles).
       if (message?.target === "offscreen") {
         sendResponse({ ok: true });
+        return;
+      }
+      // Mensajes del content script de warframe.market (content.js).
+      if (message?.type === "WFM_SOCKET_STATUS") {
+        recordSocketActivity(sender?.tab?.id, message.connected !== false);
+        await refreshSocketStatus();
+        sendResponse({ ok: true });
+        return;
+      }
+      if (message?.type === "WFM_SOCKET_HEARTBEAT") {
+        recordSocketActivity(sender?.tab?.id, true);
+        await refreshSocketStatus();
+        sendResponse({ ok: true });
+        return;
+      }
+      if (message?.type === "WFM_SOCKET_EVENT") {
+        recordSocketActivity(sender?.tab?.id, true);
+        try {
+          await handleSocketOrder(message.order);
+          await refreshSocketStatus();
+          sendResponse({ ok: true });
+        } catch (error) {
+          await setLastError(error);
+          sendResponse({ ok: false, error: error.message || String(error) });
+        }
         return;
       }
       if (message?.type === "SEARCH_ITEMS") {
@@ -528,17 +564,67 @@ async function pruneWatchData(watches) {
   });
 }
 
-// Revisión periódica por HTTP. Es la única vía fiable: el servidor de
-// Warframe Market devuelve 403 al WebSocket cuando el Origin es
-// chrome-extension://, así que reintentar el socket solo producía un
-// "Reconectando..." eterno.
+// --- WebSocket reenviado por el content script -----------------------------
+
+function recordSocketActivity(tabId, connected) {
+  const id = Number(tabId);
+  const key = Number.isFinite(id) ? id : 0;
+  if (connected) socketTabs.set(key, Date.now());
+  else socketTabs.delete(key);
+}
+
+// Hay conexión en tiempo real si al menos una pestaña ha dado señales dentro
+// de la ventana de frescura (el content script late cada 20 s).
+function socketFresh() {
+  const now = Date.now();
+  let fresh = false;
+  for (const [id, seen] of socketTabs) {
+    if (now - seen < SOCKET_STALE_MS) fresh = true;
+    else socketTabs.delete(id);
+  }
+  return fresh;
+}
+
+async function refreshSocketStatus() {
+  const fresh = socketFresh();
+  if (fresh === socketLive) return;
+  socketLive = fresh;
+  if (fresh) {
+    await setStatus("live");
+  } else if (activeWatches.length) {
+    await setStatus("backup");
+  }
+}
+
+// El socket avisa de órdenes nuevas de todos los objetos. Se buscan las
+// vigilancias cuyo itemId (o slug, en datos antiguos) coincide.
+async function handleSocketOrder(order) {
+  if (!order || typeof order !== "object") return;
+  if (!activeWatches.length) await loadActiveWatches();
+  const itemId = String(order.itemId || order.item?.id || "");
+  const slug = order.item?.slug ? String(order.item.slug) : "";
+  if (!itemId && !slug) return;
+  const matches = activeWatches.filter(watch =>
+    itemId ? String(watch.itemId || "") === itemId : String(watch.slug || "") === slug
+  );
+  for (const watch of matches) {
+    // La cola de estado deduplica y evita carreras con la revisión HTTP.
+    await enqueueProcess(watch, [order]);
+  }
+  if (matches.length) {
+    await chrome.storage.local.set({ lastCheck: Date.now() });
+  }
+}
+
+// Revisión periódica por HTTP. Es el respaldo cuando no hay WebSocket, y una
+// reconciliación más lenta cuando sí lo hay (para cambios de precio/estado).
 function startPolling() {
   if (!activeWatches.length) {
     stopPolling();
     return;
   }
   if (pollTimer) return;
-  setStatus("backup");
+  if (!socketFresh()) setStatus("backup");
   pollTimer = setInterval(() => {
     if (!activeWatches.length) {
       stopPolling();
@@ -574,7 +660,7 @@ async function checkNow() {
     await setLastError(error);
     throw error;
   }
-  await setStatus("backup");
+  await setStatus(socketFresh() ? "live" : "backup");
 }
 
 async function runMaintenance() {
@@ -586,10 +672,18 @@ async function runMaintenance() {
     return;
   }
   startPolling();
+  // Con el WebSocket activo basta con una reconciliación cada 30 s.
+  if (socketFresh() && Date.now() - lastHttpCheckAt < LIVE_RECONCILE_MS) {
+    await setStatus("live");
+    return;
+  }
   try {
     await checkAllWatches();
+    lastHttpCheckAt = Date.now();
+    await setStatus(socketFresh() ? "live" : "backup");
   } catch (error) {
     await setLastError(error);
+    if (!socketFresh()) await setStatus("error");
   }
 }
 
@@ -613,6 +707,7 @@ async function doCheckAllWatches() {
     }
   }
   await chrome.storage.local.set({ lastCheck: Date.now() });
+  lastHttpCheckAt = Date.now();
   if (firstError) throw firstError;
   // Solo se limpia el error cuando toda la ronda ha ido bien.
   await setLastError(null);

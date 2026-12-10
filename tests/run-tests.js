@@ -66,19 +66,33 @@ console.log("\nManifest y archivos");
 const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, "manifest.json"), "utf8"));
 const popupHtml = fs.readFileSync(path.join(ROOT, "popup.html"), "utf8");
 const backgroundSource = fs.readFileSync(path.join(ROOT, "background.js"), "utf8");
+const contentSource = fs.readFileSync(path.join(ROOT, "content.js"), "utf8");
 
 equal("manifest_version es 3", manifest.manifest_version, 3);
 equal("default_locale es en", manifest.default_locale, "en");
 check("el nombre usa localización del manifest", manifest.name === "__MSG_extName__", manifest.name);
 
 for (const file of [
-  "background.js", "i18n.js", "trade-rules.js", "popup.html", "popup.js", "popup.css",
+  "background.js", "content.js", "i18n.js", "trade-rules.js", "popup.html", "popup.js", "popup.css",
   "offscreen.html", "offscreen.js", "icon.png", "README.txt"
 ]) {
   check(`existe ${file}`, fs.existsSync(path.join(ROOT, file)));
 }
 check("el manifest no usa <all_urls>", !JSON.stringify(manifest).includes("<all_urls>"));
-check("solo se pide permiso para la API", JSON.stringify(manifest.host_permissions) === JSON.stringify(["https://api.warframe.market/*"]), JSON.stringify(manifest.host_permissions));
+check(
+  "los permisos de host son la API y warframe.market",
+  JSON.stringify(manifest.host_permissions) === JSON.stringify(["https://api.warframe.market/*", "https://warframe.market/*"]),
+  JSON.stringify(manifest.host_permissions)
+);
+check(
+  "el content script solo se inyecta en warframe.market",
+  JSON.stringify(manifest.content_scripts?.[0]?.matches) === JSON.stringify(["https://warframe.market/*"]),
+  JSON.stringify(manifest.content_scripts?.[0]?.matches)
+);
+check("el content script es content.js", manifest.content_scripts?.[0]?.js?.includes("content.js") === true);
+check("el content script abre el WebSocket", contentSource.includes("new WebSocket"));
+check("el content script usa el protocolo wfm", contentSource.includes('"wfm"'));
+check("el content script se suscribe a las órdenes nuevas", contentSource.includes("@wfm|cmd/subscribe/newOrders"));
 check("background carga i18n.js", backgroundSource.includes('importScripts("i18n.js")'));
 check("background carga trade-rules.js", backgroundSource.includes('importScripts("trade-rules.js")'));
 check("el popup no usa __MSG__", !popupHtml.includes("__MSG_"));
@@ -305,11 +319,11 @@ function createWorker(options = {}) {
     vm.runInContext(fs.readFileSync(path.join(ROOT, file), "utf8"), sandbox, { filename: file });
   }
 
-  function send(message) {
+  function send(message, sender = {}) {
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => reject(new Error(`Sin respuesta a ${message.type}`)), 5000);
       try {
-        listeners.message[0](message, {}, response => {
+        listeners.message[0](message, sender, response => {
           clearTimeout(timer);
           resolve(response || {});
         });
@@ -450,8 +464,8 @@ test("la revisión HTTP detecta órdenes nuevas y evita duplicados", async () =>
   });
 });
 
-test("usa revisión HTTP periódica y no WebSocket", async () => {
-  check("el background no instancia WebSocket", !backgroundSource.includes("new WebSocket"));
+test("usa WebSocket desde el content script y respaldo HTTP", async () => {
+  check("el service worker no abre el WebSocket directamente", !backgroundSource.includes("new WebSocket"));
   check("existe un intervalo de revisión", backgroundSource.includes("POLL_MS"));
   check("usa el endpoint ligero /top", backgroundSource.includes("slug)}/top"));
 
@@ -463,7 +477,7 @@ test("usa revisión HTTP periódica y no WebSocket", async () => {
       watch: { id: "item-0", slug: "item_0", name: "Objeto 0", intent: "i_buy", price: 150 }
     });
     const state = await worker.state();
-    equal("el estado es revisión automática", state.status, "backup");
+    equal("sin WebSocket, el estado es revisión automática", state.status, "backup");
     check("no aparece el estado de reconexión", state.status !== "reconnecting", state.status);
     const orderRequests = worker.requests.filter(url => url.includes("/orders/item/"));
     check(
@@ -471,6 +485,73 @@ test("usa revisión HTTP periódica y no WebSocket", async () => {
       orderRequests.length > 0 && orderRequests.every(url => url.endsWith("/top")),
       orderRequests.join(", ")
     );
+  });
+});
+
+test("el WebSocket del content script genera alertas al instante", async () => {
+  await withWorker({
+    ordersBySlug: { item_0: jsonResponse({ data: { sell: [], buy: [] } }) }
+  }, async worker => {
+    await worker.send({
+      type: "ADD_WATCH",
+      watch: { id: "item-0", slug: "item_0", name: "Objeto 0", intent: "i_buy", price: 150 }
+    });
+    const tab = { tab: { id: 7 } };
+    const status = await worker.send({ type: "WFM_SOCKET_STATUS", connected: true }, tab);
+    equal("el estado pasa a tiempo real", (await worker.state()).status, "live");
+    equal("el content script recibe confirmación", status.ok, true);
+
+    const order = makeOrder("ws-1", "item-0", "sell", 120, {
+      user: { status: "ingame", ingameName: "Socket" }
+    });
+    await worker.send({ type: "WFM_SOCKET_EVENT", order }, tab);
+    equal("el evento WebSocket genera una alerta", (await worker.state()).alerts.length, 1);
+
+    await worker.send({ type: "WFM_SOCKET_EVENT", order }, tab);
+    equal("el mismo evento no duplica la alerta", (await worker.state()).alerts.length, 1);
+
+    await worker.send({ type: "WFM_SOCKET_HEARTBEAT" }, tab);
+    equal("el latido mantiene el tiempo real", (await worker.state()).status, "live");
+
+    await worker.send({ type: "WFM_SOCKET_STATUS", connected: false }, tab);
+    equal("al cerrar la pestaña vuelve al respaldo", (await worker.state()).status, "backup");
+  });
+});
+
+test("el WebSocket ignora otros objetos, usuarios offline y precios que no encajan", async () => {
+  await withWorker({
+    ordersBySlug: { item_0: jsonResponse({ data: { sell: [], buy: [] } }) }
+  }, async worker => {
+    await worker.send({
+      type: "ADD_WATCH",
+      watch: { id: "item-0", slug: "item_0", name: "Objeto 0", intent: "i_buy", price: 150 }
+    });
+    const tab = { tab: { id: 9 } };
+    await worker.send({ type: "WFM_SOCKET_STATUS", connected: true }, tab);
+
+    await worker.send({
+      type: "WFM_SOCKET_EVENT",
+      order: makeOrder("ws-other", "item-1", "sell", 100, { user: { status: "ingame" } })
+    }, tab);
+    equal("otro objeto no genera alerta", (await worker.state()).alerts.length, 0);
+
+    await worker.send({
+      type: "WFM_SOCKET_EVENT",
+      order: makeOrder("ws-offline", "item-0", "sell", 100, { user: { status: "offline" } })
+    }, tab);
+    equal("un usuario offline no genera alerta", (await worker.state()).alerts.length, 0);
+
+    await worker.send({
+      type: "WFM_SOCKET_EVENT",
+      order: makeOrder("ws-price", "item-0", "sell", 500, { user: { status: "ingame" } })
+    }, tab);
+    equal("un precio que no encaja no genera alerta", (await worker.state()).alerts.length, 0);
+
+    await worker.send({
+      type: "WFM_SOCKET_EVENT",
+      order: makeOrder("ws-good", "item-0", "sell", 90, { user: { status: "ingame" } })
+    }, tab);
+    equal("una oferta válida sí genera alerta", (await worker.state()).alerts.length, 1);
   });
 });
 
