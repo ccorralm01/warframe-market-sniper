@@ -6,8 +6,8 @@ const API = "https://api.warframe.market/v2";
 // el Origin es https://warframe.market (rechaza chrome-extension:// con 403).
 // Por eso lo abre un content script en la propia web (content.js) y reenvía
 // los eventos aquí. Sin una pestaña de warframe.market abierta, se usa
-// revisión HTTP cada 10 s como respaldo.
-const POLL_SECONDS = 10;
+// revisión HTTP cada 30 s como respaldo.
+const POLL_SECONDS = 30;
 const POLL_MS = POLL_SECONDS * 1000;
 // Con el WebSocket conectado, la revisión HTTP se espacia: solo hace falta
 // para detectar cambios de precio o de estado, porque el socket únicamente
@@ -15,10 +15,10 @@ const POLL_MS = POLL_SECONDS * 1000;
 const SOCKET_STALE_MS = 45000;
 const LIVE_RECONCILE_MS = 30000;
 
-// Máximo de vigilancias a la vez. Cada una se revisa cada 10 s con el
+// Máximo de vigilancias a la vez. Cada una se revisa cada 30 s con el
 // endpoint /top, que devuelve como mucho 5 ofertas de venta y 5 de compra
-// en unos pocos KB. Con 10 vigilancias son 1 consulta/s de media, dentro
-// del límite público de 3/s, y un consumo de red muy contenido.
+// en unos pocos KB. Con 10 vigilancias son unas 1.200 consultas/hora
+// (0,33/s de media), muy por debajo del límite público de 3/s.
 const MAX_WATCHES = 10;
 
 // La alarma NO se usa para escanear cada pocos segundos: solo es la red de
@@ -31,7 +31,13 @@ const REQUEST_GAP_MS = 350;
 // Espera mínima entre comprobaciones manuales para no saturar la API.
 const MANUAL_CHECK_COOLDOWN_MS = 5000;
 const REQUEST_TIMEOUT_MS = 8000;
-const CLIENT_HEADER = "WFMarketSniper/0.6.1";
+const CLIENT_HEADER = "WFMarketSniper/0.7.0";
+// Las reglas de Warframe Market piden un User-Agent que identifique la
+// aplicación. fetch() no permite cambiarlo desde JavaScript, así que se
+// modifica la cabecera de las llamadas a api.warframe.market con una regla
+// declarativeNetRequest. X-Client se mantiene como identificación adicional.
+const CLIENT_USER_AGENT = `${CLIENT_HEADER} (+https://github.com/ccorralm01/warframe-market-sniper)`;
+const CLIENT_UA_RULE_ID = 1001;
 // Versión del catálogo en caché. Al cambiarla se refresca una vez para
 // incluir campos nuevos, como el nombre en inglés para el portapapeles.
 const ITEMS_CACHE_VERSION = 2;
@@ -79,9 +85,38 @@ const socketTabs = new Map();
 let socketLive = false;
 let lastHttpCheckAt = 0;
 
+// El navegador no deja fijar User-Agent desde fetch. Esta regla solo afecta a
+// las peticiones HTTP a la API (no al handshake WebSocket, que Chrome no deja
+// modificar con declarativeNetRequest).
+async function ensureClientUserAgent() {
+  if (!chrome.declarativeNetRequest?.updateDynamicRules) return;
+  try {
+    await chrome.declarativeNetRequest.updateDynamicRules({
+      removeRuleIds: [CLIENT_UA_RULE_ID],
+      addRules: [{
+        id: CLIENT_UA_RULE_ID,
+        priority: 1,
+        action: {
+          type: "modifyHeaders",
+          requestHeaders: [
+            { header: "user-agent", operation: "set", value: CLIENT_USER_AGENT }
+          ]
+        },
+        condition: {
+          requestDomains: ["api.warframe.market"],
+          resourceTypes: ["xmlhttprequest"]
+        }
+      }]
+    });
+  } catch (error) {
+    console.warn("WFMarket Sniper: no se pudo configurar el User-Agent", error);
+  }
+}
+
 chrome.runtime.onInstalled.addListener(async () => {
   await i18nReady;
   await ensureOffscreen();
+  await ensureClientUserAgent();
   // Limpia la alarma de la versión anterior, que escaneaba cada minuto.
   await chrome.alarms.clear("wfm-price-check");
 
@@ -118,6 +153,7 @@ chrome.runtime.onInstalled.addListener(async () => {
 chrome.runtime.onStartup.addListener(async () => {
   await i18nReady;
   await ensureOffscreen();
+  await ensureClientUserAgent();
   await refreshRuntime();
 });
 
@@ -957,6 +993,7 @@ async function processOrders(watch, orders) {
   try {
     await i18nReady;
     await ensureOffscreen();
+    await ensureClientUserAgent();
     await refreshRuntime();
   } catch (error) {
     // Sin conexión o sin almacenamiento todavía; la siguiente alarma reintenta.

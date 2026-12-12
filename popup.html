@@ -15,6 +15,10 @@
       <button id="open-settings" class="icon-button" data-i18n-title="openSettings" data-i18n-aria-label="openSettings">⚙</button>
     </div>
   </header>
+  <div id="live-hint" class="live-hint hidden" role="status" aria-live="polite">
+    <span data-i18n="liveHint"></span>
+    <a href="https://warframe.market/" target="_blank" rel="noopener noreferrer" data-i18n="liveHintOpen"></a>
+  </div>
   <p id="conn-error" class="conn-error hidden"></p>
 
   <section class="add-card">
@@ -85,6 +89,7 @@
       <button id="close-settings" class="text-button" data-i18n="back"></button>
     </header>
     <section class="settings-section">
+      <p class="hint realtime-note" data-i18n="settingsRealtimeHint"></p>
       <label for="ui-language" data-i18n="languageLabel"></label>
       <select id="ui-language">
         <option value="auto" data-i18n="languageAuto"></option>

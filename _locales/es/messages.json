@@ -8,9 +8,12 @@
   "appTitle": { "message": "WFMarket Sniper" },
   "headerSubtitle": { "message": "Alertas de precios automáticas" },
   "statusLoading": { "message": "Cargando…" },
+  "liveHint": { "message": "Para recibir alertas instantáneas, deja una pestaña de warframe.market abierta." },
+  "liveHintOpen": { "message": "Abrir Market ↗" },
 
   "settingsTitle": { "message": "Ajustes" },
   "settingsSubtitle": { "message": "Idioma, sonido, notificaciones y portapapeles" },
+  "settingsRealtimeHint": { "message": "El tiempo real necesita una pestaña de warframe.market abierta. Sin ella, la extensión revisa las ofertas cada 30 s." },
   "languageLabel": { "message": "Idioma de la interfaz" },
   "languageAuto": { "message": "Automático (español si Chrome está en español; si no, inglés)" },
   "languageHint": { "message": "El cambio se aplica al momento. El mensaje que se copia al portapapeles sigue en inglés." },
@@ -96,13 +99,13 @@
   "alertRemove": { "message": "Quitar del historial" },
 
   "whyTitle": { "message": "Información importante" },
-  "whyNewOrders": { "message": "Las alertas llegan al instante si tienes warframe.market abierto; si no, se revisan cada 10 segundos." },
-  "whyBackup": { "message": "Con warframe.market abierto, una oferta nueva aparece al momento; sin la web, puede tardar hasta 10 segundos." },
+  "whyNewOrders": { "message": "Para que las alertas sean instantáneas, deja una pestaña de warframe.market abierta; sin ella, se revisan cada 30 segundos." },
+  "whyBackup": { "message": "Con warframe.market abierto, una oferta nueva aparece al momento; sin la web, puede tardar hasta 30 segundos." },
   "whyClosed": { "message": "Si cierras Chrome o apagas el ordenador, no hay avisos hasta que vuelvas." },
   "whyLimits": { "message": "La web limita las consultas para no saturarse, así que no se pregunta todo el rato." },
 
   "footerNoChecks": { "message": "Sin comprobaciones todavía" },
-  "footerRealtime": { "message": "Revisión automática cada 10 s" },
+  "footerRealtime": { "message": "Tiempo real con Market abierto · si no, cada 30 s" },
 
   "lastCheckNow": { "message": "Última comprobación: ahora mismo" },
   "lastCheckAgo": {
@@ -140,7 +143,7 @@
   "errorDeleteAlert": { "message": "No se pudo borrar la alerta." },
   "errorUnknownAction": { "message": "Acción desconocida." },
 
-  "statusBackup": { "message": "Revisión automática cada 10 s" },
+  "statusBackup": { "message": "Revisión automática cada 30 s" },
   "statusLive": { "message": "Tiempo real (warframe.market abierto)" },
   "statusPaused": { "message": "Vigilancias pausadas" },
   "statusIdle": { "message": "Sin vigilancia activa" },

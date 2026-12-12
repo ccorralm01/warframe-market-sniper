@@ -207,6 +207,17 @@ function statusClass(status) {
   return "status off";
 }
 
+// Aviso visible: el tiempo real necesita una pestaña de warframe.market.
+// Solo se muestra si hay alguna vigilancia activa y el socket no está vivo.
+function renderLiveHint(status, watches) {
+  const el = $("live-hint");
+  if (!el) return;
+  const text = String(status || "").toLowerCase();
+  const hasActive = (watches || []).some(w => w.enabled !== false);
+  const waiting = ["backup", "connecting", "reconnecting", "connected", "error"].includes(text);
+  el.classList.toggle("hidden", !(hasActive && waiting));
+}
+
 function updateLastCheck() {
   const el = $("last-check");
   if (!lastCheckAt) { el.textContent = t("footerNoChecks"); return; }
@@ -504,6 +515,7 @@ async function refresh() {
   if (Number(state.maxWatches) > 0) maxWatches = Number(state.maxWatches);
   watchCount = watches.length;
   hasWatch = watchCount > 0;
+  renderLiveHint(state.status, watches);
   const atMax = watchCount >= maxWatches;
   updateCheckButton();
   // Recupera la espera de «Comprobar ahora» aunque se haya reabierto el popup

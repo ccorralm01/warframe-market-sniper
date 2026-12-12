@@ -103,6 +103,11 @@ check("el manifest referencia background.js", manifest.background?.service_worke
 check("el manifest referencia popup.html", manifest.action?.default_popup === "popup.html");
 check("la versión del cliente coincide con el manifest", backgroundSource.includes(`WFMarketSniper/${manifest.version}`));
 check("el README muestra la versión actual", fs.readFileSync(path.join(ROOT, "README.txt"), "utf8").includes(manifest.version));
+check("pide permiso para modificar la cabecera User-Agent", manifest.permissions.includes("declarativeNetRequestWithHostAccess"));
+check("configura el User-Agent solo para la API", backgroundSource.includes('requestDomains: ["api.warframe.market"]') && backgroundSource.includes('header: "user-agent"'));
+check("la revisión de respaldo es cada 30 s", backgroundSource.includes("POLL_SECONDS = 30"));
+check("el content script espera la confirmación de suscripción", contentSource.includes("SUBSCRIBE_ROUTE}:ok") && contentSource.includes("ACK_TIMEOUT_MS"));
+check("el popup muestra el aviso para abrir Market", popupHtml.includes('id="live-hint"') && popupHtml.includes('data-i18n="liveHint"'));
 
 const staticKeys = [...popupHtml.matchAll(/data-i18n(?:-placeholder|-title|-aria-label)?="([A-Za-z0-9_]+)"/g)].map(match => match[1]);
 for (const lang of ["es", "en"]) {

@@ -50,3 +50,8 @@
 #settings-view header .brand{min-width:0}
 #settings-view header .text-button{flex:0 0 auto;white-space:nowrap}
 #settings-view .settings-section{border-bottom:0}
+.live-hint{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 18px;background:#2f2916;color:#f5d98b;font-size:11px;border-bottom:1px solid #4a3d1e}
+.live-hint a,.live-hint a:visited,.live-hint a:hover,.live-hint a:active{color:#f2d17d;font-weight:bold;text-decoration:none;white-space:nowrap}
+.live-hint a:hover{text-decoration:underline}
+.live-hint.hidden{display:none}
+.realtime-note{background:#202a39;border:1px solid #354153;border-radius:7px;padding:8px 10px;margin:0 0 10px;color:#d9e2ef}

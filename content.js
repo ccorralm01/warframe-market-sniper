@@ -16,12 +16,15 @@
   const NEW_ORDER_ROUTE = "@wfm|event/subscriptions/newOrder";
   // Latido: mantiene despierto al service worker y confirma que el socket sigue vivo.
   const HEARTBEAT_MS = 20000;
+  // Si el servidor no confirma la suscripción, se cierra y se reintenta.
+  const ACK_TIMEOUT_MS = 10000;
   const RETRY_BASE_MS = 3000;
   const RETRY_MAX_MS = 60000;
 
   let socket = null;
   let retryTimer = null;
   let heartbeatTimer = null;
+  let ackTimer = null;
   let attempts = 0;
   // Solo se conecta si hay alguna vigilancia activa.
   let wanted = false;
@@ -53,6 +56,30 @@
     }
   }
 
+  function clearAckTimer() {
+    if (ackTimer) {
+      clearTimeout(ackTimer);
+      ackTimer = null;
+    }
+  }
+
+  // El servidor confirma la suscripción con "@wfm|cmd/subscribe/newOrders:ok".
+  // Solo entonces se avisa al service worker de que hay tiempo real.
+  function markSubscribed(ws) {
+    if (socket !== ws) return;
+    clearAckTimer();
+    attempts = 0;
+    report(true);
+    startHeartbeat();
+  }
+
+  function failSubscription(ws, reason) {
+    if (socket !== ws) return;
+    clearAckTimer();
+    report(false, reason);
+    try { ws.close(); } catch (_) {}
+  }
+
   function scheduleRetry() {
     if (!wanted || retryTimer) return;
     const wait = Math.min(RETRY_MAX_MS, RETRY_BASE_MS * Math.pow(2, attempts));
@@ -79,8 +106,6 @@
     ws.addEventListener("open", () => {
       if (socket !== ws) return;
       attempts = 0;
-      report(true);
-      startHeartbeat();
       try {
         ws.send(JSON.stringify({
           route: SUBSCRIBE_ROUTE,
@@ -89,7 +114,11 @@
         }));
       } catch (_) {
         // Si el envío falla, el evento "close" reconecta.
+        try { ws.close(); } catch (__) {}
+        return;
       }
+      // No se marca "en vivo" hasta recibir el :ok. Si no llega, se reintenta.
+      ackTimer = setTimeout(() => failSubscription(ws, "subscribe-timeout"), ACK_TIMEOUT_MS);
     });
 
     ws.addEventListener("message", event => {
@@ -99,13 +128,29 @@
       } catch (_) {
         return;
       }
-      if (!message || message.route !== NEW_ORDER_ROUTE || !message.payload) return;
+      if (!message || typeof message.route !== "string") return;
+
+      if (message.route === `${SUBSCRIBE_ROUTE}:ok` ||
+          (message.route === `${SUBSCRIBE_ROUTE}:error` && message.payload === "app.errors.alreadySubscribed")) {
+        markSubscribed(ws);
+        return;
+      }
+
+      if (message.route === `${SUBSCRIBE_ROUTE}:error`) {
+        failSubscription(ws, `subscribe:${String(message.payload || "error")}`);
+        return;
+      }
+
+      if (message.route !== NEW_ORDER_ROUTE || !message.payload) return;
+      // Recibir una orden también confirma que la suscripción está activa.
+      markSubscribed(ws);
       post({ type: "WFM_SOCKET_EVENT", order: message.payload });
     });
 
     ws.addEventListener("close", () => {
       if (socket !== ws) return;
       socket = null;
+      clearAckTimer();
       stopHeartbeat();
       report(false, "close");
       scheduleRetry();
@@ -122,6 +167,7 @@
       clearTimeout(retryTimer);
       retryTimer = null;
     }
+    clearAckTimer();
     stopHeartbeat();
     const old = socket;
     socket = null;

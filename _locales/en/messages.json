@@ -8,9 +8,12 @@
   "appTitle": { "message": "WFMarket Sniper" },
   "headerSubtitle": { "message": "Automatic price alerts" },
   "statusLoading": { "message": "Loading…" },
+  "liveHint": { "message": "For instant alerts, keep a warframe.market tab open." },
+  "liveHintOpen": { "message": "Open Market ↗" },
 
   "settingsTitle": { "message": "Settings" },
   "settingsSubtitle": { "message": "Language, sound, notifications and clipboard" },
+  "settingsRealtimeHint": { "message": "Real-time alerts need a warframe.market tab open. Without it, offers are checked every 30 s." },
   "languageLabel": { "message": "Interface language" },
   "languageAuto": { "message": "Automatic (Spanish if Chrome is in Spanish; otherwise English)" },
   "languageHint": { "message": "The change applies immediately. The message copied to the clipboard stays in English." },
@@ -96,13 +99,13 @@
   "alertRemove": { "message": "Remove from history" },
 
   "whyTitle": { "message": "Important information" },
-  "whyNewOrders": { "message": "Alerts arrive instantly while warframe.market is open; otherwise offers are checked every 10 seconds." },
-  "whyBackup": { "message": "With warframe.market open, a new offer shows up instantly; without it, it can take up to 10 seconds." },
+  "whyNewOrders": { "message": "For instant alerts, keep a warframe.market tab open; otherwise offers are checked every 30 seconds." },
+  "whyBackup": { "message": "With warframe.market open, a new offer shows up instantly; without it, it can take up to 30 seconds." },
   "whyClosed": { "message": "If you close Chrome or shut down your computer, there are no alerts until you return." },
   "whyLimits": { "message": "The site limits requests to avoid overload, so it does not poll all the time." },
 
   "footerNoChecks": { "message": "No checks yet" },
-  "footerRealtime": { "message": "Auto-check every 10 s" },
+  "footerRealtime": { "message": "Real-time with Market open · otherwise every 30 s" },
 
   "lastCheckNow": { "message": "Last check: just now" },
   "lastCheckAgo": {
@@ -140,7 +143,7 @@
   "errorDeleteAlert": { "message": "Could not delete the alert." },
   "errorUnknownAction": { "message": "Unknown action." },
 
-  "statusBackup": { "message": "Auto-check every 10 s" },
+  "statusBackup": { "message": "Auto-check every 30 s" },
   "statusLive": { "message": "Real-time (warframe.market open)" },
   "statusPaused": { "message": "Watches paused" },
   "statusIdle": { "message": "No active watch" },
