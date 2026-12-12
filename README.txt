@@ -1,4 +1,4 @@
-WFMARKET SNIPER — versión 0.6.0
+WFMARKET SNIPER — versión 0.6.1
 
 INSTALACIÓN Y ACTUALIZACIÓN
 1. Abre la carpeta del proyecto warframe-market-sniper.
@@ -51,6 +51,7 @@ El mensaje copiado tiene este formato:
 - Si varias ofertas coinciden a la vez, se copia la mejor: la más barata al comprar y la más cara al vender.
 - Este ajuste viene desactivado por defecto y necesita el permiso `clipboardWrite`.
 - El mensaje se mantiene siempre en inglés, aunque la interfaz esté en otro idioma, porque es el formato que entienden los jugadores en el chat.
+- El nombre del objeto también se copia en inglés: por ejemplo, «Kullervo Prime Set» aunque en la interfaz se vea «Set de Kullervo Prime».
 
 IDIOMAS
 - La interfaz está en español e inglés.
@@ -176,6 +177,10 @@ Los datos de ofertas los proporciona Warframe Market (https://warframe.market).
 Esta es una versión corregida del prototipo, no una publicación oficial.
 
 CAMBIOS
+Versión 0.6.1 (nombre del objeto en inglés en el portapapeles):
+- El mensaje que se copia al portapapeles usa siempre el nombre del objeto en inglés (`i18n.en`), aunque la interfaz esté en español. La alerta mostrada en el popup sigue usando el idioma elegido.
+- Se añade el nombre inglés al catálogo cacheado y se refresca una vez la caché anterior.
+
 Versión 0.6.0 (tiempo real con content script):
 - Se recupera el WebSocket para las órdenes nuevas. Warframe Market solo acepta el socket si el `Origin` es `https://warframe.market`, así que lo abre un content script en la propia web.
 - El content script se suscribe a las órdenes nuevas, las reenvía al service worker y mantiene viva la conexión con un latido cada 20 s.

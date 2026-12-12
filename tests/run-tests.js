@@ -822,9 +822,14 @@ test("portapapeles, notificaciones y sonido respetan los ajustes", async () => {
     const copies = worker.sentToOffscreen.filter(message => message.type === "COPY_TEXT");
     equal("se copia un mensaje", copies.length, 1);
     equal(
-      "el mensaje copiado está en inglés",
+      "el mensaje copiado usa el nombre en inglés",
       copies[0]?.text,
-      '/w Comprador Hi! I want to buy: "Objeto 0" for 120 platinum. (warframe.market)'
+      '/w Comprador Hi! I want to buy: "Item 0" for 120 platinum. (warframe.market)'
+    );
+    equal(
+      "la alerta mostrada conserva el nombre en el idioma de la interfaz",
+      (await worker.state()).alerts[0].itemName,
+      "Objeto 0"
     );
     equal("no se reproduce sonido", worker.sentToOffscreen.some(message => message.type === "PLAY_SOUND"), false);
     equal("no se crean notificaciones", worker.notifications.length, notificationsBefore);

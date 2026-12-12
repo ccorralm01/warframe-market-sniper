@@ -31,7 +31,10 @@ const REQUEST_GAP_MS = 350;
 // Espera mínima entre comprobaciones manuales para no saturar la API.
 const MANUAL_CHECK_COOLDOWN_MS = 5000;
 const REQUEST_TIMEOUT_MS = 8000;
-const CLIENT_HEADER = "WFMarketSniper/0.6.0";
+const CLIENT_HEADER = "WFMarketSniper/0.6.1";
+// Versión del catálogo en caché. Al cambiarla se refresca una vez para
+// incluir campos nuevos, como el nombre en inglés para el portapapeles.
+const ITEMS_CACHE_VERSION = 2;
 // Límites de memoria local para no crecer sin control.
 const MAX_SEEN_ORDERS = 1000;
 const MAX_ALERTS = 100;
@@ -769,8 +772,10 @@ async function copyToClipboard(text) {
 // trade-rules.js, junto al resto de reglas de negocio.
 
 async function getItems() {
-  const cached = await chrome.storage.local.get(["itemsCache", "itemsCacheAt", "itemsCacheLang"]);
-  if (cached.itemsCache && cached.itemsCacheLang === CATALOG_LANG && Date.now() - (cached.itemsCacheAt || 0) < 6 * 60 * 60 * 1000) {
+  const cached = await chrome.storage.local.get(["itemsCache", "itemsCacheAt", "itemsCacheLang", "itemsCacheVersion"]);
+  if (cached.itemsCache && cached.itemsCacheLang === CATALOG_LANG &&
+      cached.itemsCacheVersion === ITEMS_CACHE_VERSION &&
+      Date.now() - (cached.itemsCacheAt || 0) < 6 * 60 * 60 * 1000) {
     return cached.itemsCache;
   }
   const response = await fetch(`${API}/items`, {
@@ -780,14 +785,39 @@ async function getItems() {
   const json = await response.json();
   const raw = Array.isArray(json?.data) ? json.data : (Array.isArray(json) ? json : null);
   if (!raw) throw new Error(t("errorUnexpectedResponse"));
-  const items = raw.filter(x => x && typeof x === "object" && x.slug && x.id).map(x => ({
-    id: String(x.id),
-    slug: String(x.slug),
-    name: String(x.i18n?.[CATALOG_LANG]?.name || x.i18n?.en?.name || x.i18n?.es?.name || String(x.slug).replaceAll("_", " ")),
-    tradable: x.tradable !== false
-  })).filter(x => x.tradable);
-  await chrome.storage.local.set({ itemsCache: items, itemsCacheAt: Date.now(), itemsCacheLang: CATALOG_LANG });
+  const items = raw.filter(x => x && typeof x === "object" && x.slug && x.id).map(x => {
+    const name = String(x.i18n?.[CATALOG_LANG]?.name || x.i18n?.en?.name || x.i18n?.es?.name || String(x.slug).replaceAll("_", " "));
+    return {
+      id: String(x.id),
+      slug: String(x.slug),
+      name,
+      // Nombre en inglés: el mensaje del chat debe ir siempre en inglés, también
+      // el nombre del objeto, aunque la interfaz esté en español.
+      nameEn: String(x.i18n?.en?.name || name),
+      tradable: x.tradable !== false
+    };
+  }).filter(x => x.tradable);
+  await chrome.storage.local.set({
+    itemsCache: items,
+    itemsCacheAt: Date.now(),
+    itemsCacheLang: CATALOG_LANG,
+    itemsCacheVersion: ITEMS_CACHE_VERSION
+  });
   return items;
+}
+
+// Nombre del objeto en inglés para el mensaje del chat. Usa el catálogo
+// cacheado; si no está disponible, cae al nombre localizado.
+async function englishItemName(itemId, slug, fallback) {
+  try {
+    const items = await getItems();
+    const item = items.find(entry =>
+      itemId ? String(entry.id) === String(itemId) : entry.slug === slug
+    );
+    return item?.nameEn || item?.name || fallback;
+  } catch (_) {
+    return fallback;
+  }
 }
 
 // Petición HTTP ligera: solo las mejores ofertas de compra y venta del objeto.
@@ -893,7 +923,9 @@ async function processOrders(watch, orders) {
   }
   if (settings.clipboardEnabled && best) {
     try {
-      await copyToClipboard(buildWhisper(best));
+      // El chat del juego usa siempre inglés, también en el nombre del objeto.
+      const englishName = await englishItemName(current.itemId, current.slug, current.name);
+      await copyToClipboard(buildWhisper({ ...best, itemName: englishName }));
     } catch (error) {
       await setLastError(error);
     }
