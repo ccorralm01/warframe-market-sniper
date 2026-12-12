@@ -33,6 +33,40 @@
   "settingsNotifications": { "message": "Notificaciones de Chrome" },
   "settingsClipboard": { "message": "Copiar mensaje al portapapeles" },
   "settingsClipboardHint": { "message": "Si activas la copia, se copia automáticamente un mensaje listo para el chat del juego." },
+  "muteTitle": { "message": "Silenciar avisos" },
+  "mute30": { "message": "Silenciar 30 min" },
+  "mute120": { "message": "Silenciar 2 h" },
+  "muteResume": { "message": "Reactivar avisos" },
+  "muteActiveTitle": {
+    "message": "Avisos silenciados hasta las $time$",
+    "placeholders": { "time": { "content": "$1" } }
+  },
+  "muteActive": {
+    "message": "Avisos silenciados hasta las $time$. El historial y el contador siguen funcionando.",
+    "placeholders": { "time": { "content": "$1" } }
+  },
+  "testAlertButton": { "message": "Probar alerta" },
+  "testAlertHint": { "message": "Comprueba los canales que tengas activos: sonido, notificación y portapapeles." },
+  "testNotificationTitle": { "message": "Alerta de prueba" },
+  "testNotificationBody": { "message": "Así se verán tus avisos de precio." },
+  "testNothingEnabled": { "message": "Activa el sonido, las notificaciones o el portapapeles para probar." },
+  "testDone": { "message": "Prueba enviada. Revisa el sonido, la notificación y el portapapeles." },
+  "backupTitle": { "message": "Copia de seguridad" },
+  "backupHint": { "message": "Exporta tus vigilancias y ajustes, o restáuralos desde un archivo JSON. Al importar se sustituyen los actuales y se borra el historial de alertas." },
+  "exportData": { "message": "Exportar JSON" },
+  "importData": { "message": "Importar JSON" },
+  "exportDone": {
+    "message": "Copia descargada ($count$ vigilancias).",
+    "placeholders": { "count": { "content": "$1" } }
+  },
+  "importDone": {
+    "message": "Copia restaurada ($count$ vigilancias).",
+    "placeholders": { "count": { "content": "$1" } }
+  },
+  "importConfirm": {
+    "message": "¿Importar $count$ vigilancias? Se sustituirán tus vigilancias, ajustes, historial y contadores actuales.",
+    "placeholders": { "count": { "content": "$1" } }
+  },
 
   "addTitle": { "message": "Configurar vigilancia" },
   "searchLabel": { "message": "Buscar en el catálogo" },
@@ -128,6 +162,8 @@
   "errorSaveSettings": { "message": "No se pudieron guardar los avisos." },
   "errorSoundType": { "message": "Elige un archivo de audio válido (MP3, WAV, OGG…)." },
   "errorSoundSize": { "message": "El archivo de sonido no puede superar 2 MB." },
+  "errorInvalidBackup": { "message": "El archivo no es una copia de seguridad válida de WFMarket Sniper." },
+  "errorBackupTooLarge": { "message": "La copia de seguridad es demasiado grande (máximo 4 MB)." },
   "errorPreviewSound": { "message": "No se pudo reproducir el sonido." },
   "errorInvalidRequest": { "message": "Solicitud no válida." },
   "errorInvalidWatch": { "message": "Los datos de la vigilancia no son válidos." },

@@ -54,4 +54,15 @@
 .live-hint a,.live-hint a:visited,.live-hint a:hover,.live-hint a:active{color:#f2d17d;font-weight:bold;text-decoration:none;white-space:nowrap}
 .live-hint a:hover{text-decoration:underline}
 .live-hint.hidden{display:none}
+.mute-hint{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 18px;background:#3a1d1d;color:#ffc2c2;font-size:11px;border-bottom:1px solid #573030}
+.mute-hint.hidden{display:none}
+.link-button{background:none;border:0;color:inherit;font-weight:bold;font-size:11px;text-decoration:underline;cursor:pointer;padding:0;white-space:nowrap}
+.header-actions{position:relative}
+.icon-button.muted{color:#f5d98b}
+.mute-menu{position:absolute;top:calc(100% + 7px);right:0;z-index:30;min-width:158px;padding:6px;background:#1a2230;border:1px solid #354153;border-radius:8px;box-shadow:0 8px 18px rgba(0,0,0,.4);display:grid;gap:2px}
+.mute-menu.hidden{display:none}
+.mute-menu button{background:none;border:0;color:#d9e2ef;font-size:11px;text-align:left;padding:7px 8px;border-radius:6px;cursor:pointer}
+.mute-menu button:hover{background:#273448;color:#f5d98b}
+.mute-menu button:disabled{opacity:.4;cursor:not-allowed}
+.settings-actions,.backup-actions{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-top:8px}
 .realtime-note{background:#202a39;border:1px solid #354153;border-radius:7px;padding:8px 10px;margin:0 0 10px;color:#d9e2ef}

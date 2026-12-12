@@ -31,7 +31,14 @@ const REQUEST_GAP_MS = 350;
 // Espera mínima entre comprobaciones manuales para no saturar la API.
 const MANUAL_CHECK_COOLDOWN_MS = 5000;
 const REQUEST_TIMEOUT_MS = 8000;
-const CLIENT_HEADER = "WFMarketSniper/0.7.0";
+const CLIENT_HEADER = "WFMarketSniper/0.8.0";
+const APP_VERSION = CLIENT_HEADER.slice(CLIENT_HEADER.indexOf("/") + 1);
+// Copia de seguridad: vigilancias y ajustes. El sonido propio puede ocupar
+// hasta 2 MB, así que el límite del JSON es algo mayor.
+const BACKUP_APP = "WFMarketSniper";
+const BACKUP_FORMAT = 1;
+const MAX_BACKUP_BYTES = 4 * 1024 * 1024;
+const TEST_NOTIFICATION_PREFIX = "wfm-test-";
 // Las reglas de Warframe Market piden un User-Agent que identifique la
 // aplicación. fetch() no permite cambiarlo desde JavaScript, así que se
 // modifica la cabecera de las llamadas a api.warframe.market con una regla
@@ -111,6 +118,25 @@ async function ensureClientUserAgent() {
   } catch (error) {
     console.warn("WFMarket Sniper: no se pudo configurar el User-Agent", error);
   }
+}
+
+// Al pulsar una notificación se abre el objeto en Warframe Market. El ID es
+// el de la alerta, así que no hace falta guardar una tabla de enlaces.
+if (chrome.notifications?.onClicked) {
+  chrome.notifications.onClicked.addListener(notificationId => {
+    try { chrome.notifications.clear(notificationId); } catch (_) {}
+    return (async () => {
+      const id = String(notificationId || "");
+      if (id.startsWith(TEST_NOTIFICATION_PREFIX)) {
+        await chrome.tabs.create({ url: "https://warframe.market/" });
+        return;
+      }
+      const { alerts = [] } = await chrome.storage.local.get("alerts");
+      const alert = alerts.find(item => (item.id || alertKey(item.watchId, item.orderId)) === id);
+      const url = alert?.slug ? marketItemUrl(alert.slug, CATALOG_LANG) : "https://warframe.market/";
+      await chrome.tabs.create({ url });
+    })().catch(error => console.warn("WFMarket Sniper: no se pudo abrir la notificación", error));
+  });
 }
 
 chrome.runtime.onInstalled.addListener(async () => {
@@ -386,6 +412,77 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         } catch (error) {
           sendResponse({ ok: false, error: error.message || String(error) });
         }
+      } else if (message?.type === "TEST_ALERT") {
+        // Prueba real de los canales activos. Ignora el silencio temporal:
+        // si el usuario pulsa «Probar alerta», espera ver y oír algo.
+        try {
+          const settings = await getSettings();
+          const useSound = settings.soundEnabled;
+          const useNotification = settings.notificationsEnabled;
+          const useClipboard = settings.clipboardEnabled;
+          if (!useSound && !useNotification && !useClipboard) {
+            sendResponse({ ok: false, error: t("testNothingEnabled") });
+            return;
+          }
+          if (useSound) await playAlertSound(settings.customSound);
+          if (useClipboard) {
+            await copyToClipboard(buildWhisper({
+              type: "sell",
+              seller: "SamplePlayer",
+              itemName: "Mesa Prime Set",
+              price: 100
+            }));
+          }
+          if (useNotification) {
+            await chrome.notifications.create(`${TEST_NOTIFICATION_PREFIX}${Date.now()}`, {
+              type: "basic",
+              iconUrl: "icon.png",
+              title: t("testNotificationTitle"),
+              message: t("testNotificationBody"),
+              priority: 2
+            });
+          }
+          sendResponse({ ok: true });
+        } catch (error) {
+          sendResponse({ ok: false, error: error.message || String(error) });
+        }
+      } else if (message?.type === "SET_MUTE") {
+        const minutes = Number(message.minutes);
+        if (!Number.isFinite(minutes) || minutes < 0 || minutes > 24 * 60) {
+          sendResponse({ ok: false, error: t("errorInvalidRequest") });
+          return;
+        }
+        const mutedUntil = minutes > 0 ? Date.now() + Math.round(minutes * 60000) : 0;
+        await chrome.storage.local.set({ mutedUntil });
+        sendResponse({ ok: true, mutedUntil });
+      } else if (message?.type === "EXPORT_DATA") {
+        const { watches = [], settings = {}, uiLanguage = "auto" } =
+          await chrome.storage.local.get(["watches", "settings", "uiLanguage"]);
+        sendResponse({ ok: true, data: buildBackup(watches, settings, uiLanguage) });
+      } else if (message?.type === "IMPORT_DATA") {
+        const parsed = parseBackup(message.data);
+        if (!parsed.ok) {
+          sendResponse(parsed);
+          return;
+        }
+        await enqueueState(() => chrome.storage.local.set({
+          watches: parsed.watches,
+          settings: parsed.settings,
+          uiLanguage: parsed.uiLanguage,
+          alerts: [],
+          seenOrders: {},
+          unreadAlerts: 0,
+          lastCheck: 0,
+          lastManualCheckAt: 0,
+          lastError: "",
+          mutedUntil: 0,
+          logicVersion: 2
+        }));
+        await loadI18n(parsed.uiLanguage);
+        CATALOG_LANG = catalogLanguage(i18nLanguage);
+        await refreshRuntime();
+        await updateBadge(0);
+        sendResponse({ ok: true, imported: parsed.watches.length, uiLanguage: parsed.uiLanguage });
       } else if (message?.type === "TOGGLE_WATCH") {
         await enqueueState(async () => {
           const { watches = [] } = await chrome.storage.local.get("watches");
@@ -438,12 +535,13 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         CATALOG_LANG = catalogLanguage(i18nLanguage);
         sendResponse({ ok: true, language });
       } else if (message?.type === "GET_STATE") {
-        const state = await chrome.storage.local.get(["watches", "alerts", "unreadAlerts", "lastCheck", "status", "lastError", "settings", "uiLanguage", "lastManualCheckAt"]);
+        const state = await chrome.storage.local.get(["watches", "alerts", "unreadAlerts", "lastCheck", "status", "lastError", "settings", "uiLanguage", "lastManualCheckAt", "mutedUntil"]);
         sendResponse({
           ok: true,
           ...state,
           uiLanguage: state.uiLanguage || "auto",
           lastManualCheckAt: Number(state.lastManualCheckAt) || 0,
+          mutedUntil: Number(state.mutedUntil) || 0,
           settings: publicSettings(state.settings),
           maxWatches: MAX_WATCHES
         });
@@ -507,6 +605,104 @@ function publicSettings(settings) {
     customSoundName: merged.customSoundName || "",
     hasCustomSound: Boolean(merged.customSound)
   };
+}
+
+// Copia de seguridad legible: vigilancias y ajustes, sin IDs internos ni
+// historial. Así se puede restaurar en otra instalación sin arrastrar datos
+// de alertas antiguas.
+function buildBackup(watches, settings, uiLanguage) {
+  const merged = { ...DEFAULT_SETTINGS, ...settings };
+  return {
+    app: BACKUP_APP,
+    format: BACKUP_FORMAT,
+    version: APP_VERSION,
+    exportedAt: new Date().toISOString(),
+    uiLanguage: ["auto", "es", "en"].includes(uiLanguage) ? uiLanguage : "auto",
+    watches: (Array.isArray(watches) ? watches : []).map(watch => ({
+      itemId: watch?.itemId ? String(watch.itemId) : "",
+      slug: String(watch?.slug || ""),
+      name: String(watch?.name || ""),
+      intent: normalizeIntent(watch?.intent || watch?.mode) || "both",
+      price: Number(watch?.price),
+      enabled: watch?.enabled !== false,
+      createdAt: Number(watch?.createdAt) || Date.now()
+    })),
+    settings: {
+      soundEnabled: merged.soundEnabled !== false,
+      notificationsEnabled: merged.notificationsEnabled !== false,
+      clipboardEnabled: merged.clipboardEnabled === true,
+      customSound: typeof merged.customSound === "string" ? merged.customSound : "",
+      customSoundName: String(merged.customSoundName || "")
+    }
+  };
+}
+
+// Valida el JSON de importación antes de tocar nada. Si un solo elemento es
+// inválido se rechaza el archivo completo para no restaurar datos a medias.
+function parseBackup(data) {
+  if (!data || typeof data !== "object" || data.app !== BACKUP_APP || !Array.isArray(data.watches)) {
+    return { ok: false, error: t("errorInvalidBackup") };
+  }
+  let size = 0;
+  try {
+    size = JSON.stringify(data).length;
+  } catch (_) {
+    return { ok: false, error: t("errorInvalidBackup") };
+  }
+  if (size > MAX_BACKUP_BYTES) return { ok: false, error: t("errorBackupTooLarge") };
+
+  const watches = [];
+  const keys = new Set();
+  for (const raw of data.watches) {
+    if (watches.length >= MAX_WATCHES) break;
+    if (!raw || typeof raw !== "object") return { ok: false, error: t("errorInvalidBackup") };
+    const slug = String(raw.slug || "").trim();
+    const name = String(raw.name || "").trim();
+    const price = Number(raw.price);
+    const intent = normalizeIntent(raw.intent || raw.mode);
+    if (!slug || !name || !Number.isInteger(price) || price < 1 || !intent) {
+      return { ok: false, error: t("errorInvalidBackup") };
+    }
+    const itemId = raw.itemId ? String(raw.itemId).trim() : "";
+    const key = `${itemId || slug}|${intent}`;
+    if (keys.has(key)) continue;
+    keys.add(key);
+    watches.push({
+      itemId,
+      slug,
+      name,
+      intent,
+      price,
+      id: crypto.randomUUID(),
+      enabled: raw.enabled !== false,
+      createdAt: Number(raw.createdAt) || Date.now()
+    });
+  }
+  if (data.watches.length && !watches.length) return { ok: false, error: t("errorInvalidBackup") };
+
+  const settings = { ...DEFAULT_SETTINGS };
+  if (data.settings && typeof data.settings === "object") {
+    for (const key of ["soundEnabled", "notificationsEnabled", "clipboardEnabled"]) {
+      if (typeof data.settings[key] === "boolean") settings[key] = data.settings[key];
+    }
+    if (typeof data.settings.customSound === "string") {
+      const sound = data.settings.customSound;
+      if (sound && !/^data:audio\/[a-z0-9.+-]+;base64,/i.test(sound)) {
+        return { ok: false, error: t("errorSoundType") };
+      }
+      if (sound.length > MAX_CUSTOM_SOUND_DATA_URL) {
+        return { ok: false, error: t("errorSoundSize") };
+      }
+      settings.customSound = sound;
+      settings.customSoundName = typeof data.settings.customSoundName === "string"
+        ? data.settings.customSoundName.slice(0, MAX_CUSTOM_SOUND_NAME)
+        : "";
+      if (!sound) settings.customSoundName = "";
+    }
+  }
+
+  const uiLanguage = ["auto", "es", "en"].includes(data.uiLanguage) ? data.uiLanguage : "auto";
+  return { ok: true, watches, settings, uiLanguage };
 }
 
 function delay(ms) {
@@ -899,7 +1095,7 @@ async function processOrders(watch, orders) {
   if (!Array.isArray(orders)) return;
   // Lee la vigilancia actual de storage: si se editó, pausó o eliminó mientras
   // las órdenes estaban en cola, se usa siempre la versión más reciente.
-  const { watches = [], seenOrders = {}, alerts = [], unreadAlerts = 0 } = await chrome.storage.local.get(["watches", "seenOrders", "alerts", "unreadAlerts"]);
+  const { watches = [], seenOrders = {}, alerts = [], unreadAlerts = 0, mutedUntil = 0 } = await chrome.storage.local.get(["watches", "seenOrders", "alerts", "unreadAlerts", "mutedUntil"]);
   const current = watches.find(w => w.id === watch.id && w.enabled !== false);
   if (!current) return;
   const intent = normalizeIntent(current.intent || current.mode) || "both";
@@ -946,6 +1142,10 @@ async function processOrders(watch, orders) {
   await chrome.storage.local.set({ seenOrders, alerts: merged, unreadAlerts: nextUnread });
   if (uniqueFresh.length) await updateBadge(nextUnread);
   if (!uniqueFresh.length) return;
+
+  // Silencio temporal: se sigue guardando el historial y el contador, pero no
+  // se reproduce sonido, ni se copia el susurro, ni se crean notificaciones.
+  if (Number(mutedUntil) > Date.now()) return;
 
   const best = pickBestAlert(uniqueFresh);
   const settings = await getSettings();

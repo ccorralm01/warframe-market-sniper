@@ -74,7 +74,7 @@ check("el nombre usa localización del manifest", manifest.name === "__MSG_extNa
 
 for (const file of [
   "background.js", "content.js", "i18n.js", "trade-rules.js", "popup.html", "popup.js", "popup.css",
-  "offscreen.html", "offscreen.js", "icon.png", "README.txt"
+  "offscreen.html", "offscreen.js", "icon.png", "icon16.png", "icon32.png", "icon48.png", "README.txt"
 ]) {
   check(`existe ${file}`, fs.existsSync(path.join(ROOT, file)));
 }
@@ -108,6 +108,13 @@ check("configura el User-Agent solo para la API", backgroundSource.includes('req
 check("la revisión de respaldo es cada 30 s", backgroundSource.includes("POLL_SECONDS = 30"));
 check("el content script espera la confirmación de suscripción", contentSource.includes("SUBSCRIBE_ROUTE}:ok") && contentSource.includes("ACK_TIMEOUT_MS"));
 check("el popup muestra el aviso para abrir Market", popupHtml.includes('id="live-hint"') && popupHtml.includes('data-i18n="liveHint"'));
+check("el manifest declara iconos de 16, 32, 48 y 128", ["16", "32", "48", "128"].every(size => manifest.icons?.[size]) && manifest.action?.default_icon?.["48"] === "icon48.png");
+check("el popup permite exportar e importar", popupHtml.includes('id="export-data"') && popupHtml.includes('id="import-file"'));
+check("el popup permite silenciar los avisos", popupHtml.includes('id="mute-toggle"') && popupHtml.includes('id="mute-hint"'));
+check("el popup permite probar la alerta", popupHtml.includes('id="test-alert"'));
+check("el background abre el objeto al pulsar la notificación", backgroundSource.includes("notifications.onClicked") && backgroundSource.includes("chrome.tabs.create"));
+check("el background gestiona el silencio temporal", backgroundSource.includes('"SET_MUTE"') && backgroundSource.includes("mutedUntil"));
+check("el background exporta e importa copias", backgroundSource.includes('"EXPORT_DATA"') && backgroundSource.includes('"IMPORT_DATA"'));
 
 const staticKeys = [...popupHtml.matchAll(/data-i18n(?:-placeholder|-title|-aria-label)?="([A-Za-z0-9_]+)"/g)].map(match => match[1]);
 for (const lang of ["es", "en"]) {
@@ -191,6 +198,8 @@ function createWorker(options = {}) {
   const listeners = { installed: [], startup: [], message: [], alarm: [] };
   const sentToOffscreen = [];
   const notifications = [];
+  const notificationClicks = [];
+  const openedTabs = [];
   const requests = [];
   const timers = new Set();
   const alarms = new Map();
@@ -266,6 +275,14 @@ function createWorker(options = {}) {
       create: (id, notification) => {
         notifications.push({ id, ...notification });
         return Promise.resolve(id);
+      },
+      clear: async () => true,
+      onClicked: { addListener: fn => notificationClicks.push(fn) }
+    },
+    tabs: {
+      create: async ({ url }) => {
+        openedTabs.push(url);
+        return { id: openedTabs.length, url };
       }
     },
     offscreen: {
@@ -344,6 +361,7 @@ function createWorker(options = {}) {
     listeners,
     sentToOffscreen,
     notifications,
+    openedTabs,
     requests,
     badge,
     send,
@@ -351,6 +369,10 @@ function createWorker(options = {}) {
     async install() { await listeners.installed[0]?.(); },
     async startup() { await listeners.startup[0]?.(); },
     async alarm() { await listeners.alarm[0]?.({ name: "wfm-maintenance" }); },
+    async clickNotification(id) {
+      for (const fn of notificationClicks) await fn(id);
+      await delay(10);
+    },
     async state() { return send({ type: "GET_STATE" }); },
     kill() {
       alive = false;
@@ -913,6 +935,158 @@ test("borrar el historial y detectar una orden a la vez no resucita alertas", as
     const state = await worker.state();
     check("la alerta borrada no reaparece", !state.alerts.some(alert => alert.id === initial.id), JSON.stringify(state.alerts));
     check("como mucho queda la orden nueva", state.alerts.length <= 1, String(state.alerts.length));
+  });
+});
+
+test("exportar e importar vigilancias y ajustes", async () => {
+  await withWorker({}, async worker => {
+    const sound = "data:audio/mpeg;base64,AAAA";
+    await worker.send({
+      type: "ADD_WATCH",
+      watch: { itemId: "item-0", slug: "item_0", name: "Objeto 0", intent: "i_buy", price: 150 }
+    });
+    await worker.send({
+      type: "UPDATE_SETTINGS",
+      settings: { soundEnabled: false, notificationsEnabled: true, clipboardEnabled: true, customSound: sound, customSoundName: "aviso.mp3" }
+    });
+    await worker.send({ type: "SET_UI_LANGUAGE", language: "en" });
+
+    const exported = await worker.send({ type: "EXPORT_DATA" });
+    check("la exportación responde ok", exported.ok === true, JSON.stringify(exported));
+    equal("el formato se identifica", exported.data?.app, "WFMarketSniper");
+    equal("exporta la vigilancia", exported.data?.watches?.length, 1);
+    equal("exporta el objeto", exported.data?.watches?.[0]?.slug, "item_0");
+    equal("exporta el sonido propio", exported.data?.settings?.customSound, sound);
+    equal("exporta el idioma", exported.data?.uiLanguage, "en");
+
+    // Simula otra instalación: se borra todo y se importa la copia.
+    worker.store.watches = [];
+    worker.store.alerts = [{ id: "old-alert" }];
+    worker.store.seenOrders = { old: ["1"] };
+    worker.store.unreadAlerts = 7;
+    worker.store.settings = {};
+    const imported = await worker.send({ type: "IMPORT_DATA", data: exported.data });
+    check("la importación responde ok", imported.ok === true, JSON.stringify(imported));
+    equal("restaura una vigilancia", imported.imported, 1);
+    equal("restaura el idioma", imported.uiLanguage, "en");
+
+    const state = await worker.state();
+    equal("la vigilancia restaurada se conserva", state.watches.length, 1);
+    equal("conserva el objeto", state.watches[0].slug, "item_0");
+    equal("conserva el precio", state.watches[0].price, 150);
+    equal("conserva el interruptor de sonido", state.settings.soundEnabled, false);
+    equal("conserva el sonido propio", state.settings.hasCustomSound, true);
+    equal("se borra el historial anterior", state.alerts.length, 0);
+    equal("se reinicia el contador", state.unreadAlerts, 0);
+    check("se vacían las órdenes vistas", Object.keys(worker.store.seenOrders || {}).length === 0);
+  });
+});
+
+test("rechaza copias inválidas o demasiado grandes", async () => {
+  await withWorker({}, async worker => {
+    const before = JSON.stringify(worker.store);
+    for (const data of [
+      null,
+      { app: "Otra", watches: [] },
+      { app: "WFMarketSniper", watches: [{ slug: "", name: "X", price: 10, intent: "i_buy" }] },
+      { app: "WFMarketSniper", watches: [{ slug: "x", name: "X", price: 0, intent: "i_buy" }] },
+      { app: "WFMarketSniper", watches: [{ slug: "x", name: "X", price: 10, intent: "otro" }] }
+    ]) {
+      const result = await worker.send({ type: "IMPORT_DATA", data });
+      equal("se rechaza la copia inválida", result.ok, false);
+    }
+    const huge = {
+      app: "WFMarketSniper",
+      watches: [],
+      settings: { customSound: "data:audio/mpeg;base64," + "A".repeat(4_100_000) }
+    };
+    const tooLarge = await worker.send({ type: "IMPORT_DATA", data: huge });
+    equal("se rechaza una copia enorme", tooLarge.ok, false);
+    equal("no se toca el estado", JSON.stringify(worker.store), before);
+  });
+});
+
+test("el silencio temporal guarda el historial pero no avisa", async () => {
+  let orders = [];
+  await withWorker({
+    ordersBySlug: { item_0: () => jsonResponse({ data: { sell: orders, buy: [] } }) }
+  }, async worker => {
+    await worker.send({
+      type: "ADD_WATCH",
+      watch: { itemId: "item-0", slug: "item_0", name: "Objeto 0", intent: "i_buy", price: 150 }
+    });
+    worker.sentToOffscreen.length = 0;
+    const notificationsBefore = worker.notifications.length;
+
+    const muted = await worker.send({ type: "SET_MUTE", minutes: 30 });
+    check("se activa el silencio", muted.ok === true && muted.mutedUntil > Date.now());
+    orders = [makeOrder("muted-1", "item-0", "sell", 90)];
+    await worker.alarm();
+    let state = await worker.state();
+    check("la alerta se guarda en el historial", state.alerts.some(alert => alert.orderId === "muted-1"));
+    equal("el contador sigue subiendo", state.unreadAlerts, 1);
+    equal("no suena durante el silencio", worker.sentToOffscreen.some(message => message.type === "PLAY_SOUND"), false);
+    equal("no copia durante el silencio", worker.sentToOffscreen.some(message => message.type === "COPY_TEXT"), false);
+    equal("no notifica durante el silencio", worker.notifications.length, notificationsBefore);
+
+    const resumed = await worker.send({ type: "SET_MUTE", minutes: 0 });
+    equal("se puede reactivar", resumed.mutedUntil, 0);
+    orders = [makeOrder("muted-2", "item-0", "sell", 80)];
+    await worker.alarm();
+    state = await worker.state();
+    check("la nueva alerta vuelve a notificar", worker.notifications.length > notificationsBefore);
+    check("también se guarda", state.alerts.some(alert => alert.orderId === "muted-2"));
+  });
+});
+
+test("probar alerta usa los canales activos", async () => {
+  await withWorker({}, async worker => {
+    await worker.send({
+      type: "UPDATE_SETTINGS",
+      settings: { soundEnabled: true, notificationsEnabled: true, clipboardEnabled: true }
+    });
+    worker.sentToOffscreen.length = 0;
+    const notificationsBefore = worker.notifications.length;
+    const result = await worker.send({ type: "TEST_ALERT" });
+    check("la prueba responde ok", result.ok === true, JSON.stringify(result));
+    check("reproduce el sonido", worker.sentToOffscreen.some(message => message.type === "PLAY_SOUND"));
+    const copy = worker.sentToOffscreen.find(message => message.type === "COPY_TEXT");
+    equal(
+      "copia un susurro de ejemplo en inglés",
+      copy?.text,
+      '/w SamplePlayer Hi! I want to buy: "Mesa Prime Set" for 100 platinum. (warframe.market)'
+    );
+    equal("crea una notificación de prueba", worker.notifications.length, notificationsBefore + 1);
+
+    await worker.send({
+      type: "UPDATE_SETTINGS",
+      settings: { soundEnabled: false, notificationsEnabled: false, clipboardEnabled: false }
+    });
+    const none = await worker.send({ type: "TEST_ALERT" });
+    equal("avisa si no hay ningún canal activo", none.ok, false);
+  });
+});
+
+test("pulsar una notificación abre el objeto en Market", async () => {
+  await withWorker({}, async worker => {
+    await worker.send({
+      type: "ADD_WATCH",
+      watch: { itemId: "item-0", slug: "item_0", name: "Objeto 0", intent: "i_buy", price: 150 }
+    });
+    const alert = (await worker.state()).alerts[0];
+    check("hay una alerta para pulsar", Boolean(alert));
+    await worker.clickNotification(alert.id);
+    check(
+      "abre la página del objeto",
+      worker.openedTabs.at(-1)?.includes("/items/item_0"),
+      worker.openedTabs.at(-1)
+    );
+
+    await worker.send({ type: "TEST_ALERT" });
+    const testNotification = worker.notifications.at(-1);
+    check("la notificación de prueba tiene un ID propio", testNotification.id.startsWith("wfm-test-"));
+    await worker.clickNotification(testNotification.id);
+    equal("la prueba abre Market", worker.openedTabs.at(-1), "https://warframe.market/");
   });
 });
 

@@ -1,4 +1,4 @@
-WFMARKET SNIPER — versión 0.7.0
+WFMARKET SNIPER — versión 0.8.0
 
 INSTALACIÓN Y ACTUALIZACIÓN
 1. Abre la carpeta del proyecto warframe-market-sniper.
@@ -15,6 +15,19 @@ Para actualizar:
 
 Requisito: Chrome 120 o superior (service worker, alarmas, revisión periódica
 y API de promesas de chrome.action/notifications).
+
+PUBLICAR EN CHROME WEB STORE
+- Empaqueta el contenido de la carpeta, no la carpeta en sí. Incluye manifest.json,
+  background.js, content.js, i18n.js, trade-rules.js, popup.html/css/js,
+  offscreen.html/js, _locales y los iconos. Excluye .git, tests y README.txt.
+- El manifest declara iconos de 16, 32, 48 y 128 píxeles.
+- Prepara capturas de 1280×800 y una descripción corta y otra larga.
+- Justifica los permisos: `declarativeNetRequestWithHostAccess` solo modifica el
+  User-Agent de `api.warframe.market`; el content script solo se ejecuta en
+  `https://warframe.market/*`.
+- En privacidad puedes indicar que vigilancias, alertas y ajustes se guardan
+  solo en `chrome.storage.local` y que no se envía nada a servidores propios.
+- Prueba una instalación limpia en un perfil nuevo antes de subir el paquete.
 
 TIEMPO REAL: DEJA WARFRAME.MARKET ABIERTO
 - Para que las órdenes nuevas lleguen al instante, tiene que haber al menos una
@@ -42,6 +55,10 @@ USO
 9. En cada vigilancia, «Editar precio» permite cambiar el límite sin crearla de nuevo. El nuevo precio se aplica al momento.
 10. «Comprobar ahora» hace una consulta por vigilancia activa. Tras usarlo hay que esperar 5 segundos antes de volver a comprobarlo, para no saturar la API.
 11. El icono de la barra muestra un número con las alertas nuevas sin leer. Se pone a cero al abrir el popup y al limpiar el historial.
+12. La campana de la cabecera permite silenciar los avisos 30 minutos o 2 horas. Durante el silencio se sigue guardando el historial y el contador, pero no suena, no notifica y no copia mensajes.
+13. Las notificaciones son clicables: al pulsarlas se abre el objeto en Warframe Market.
+14. En Ajustes, «Probar alerta» comprueba el sonido, la notificación y el portapapeles con los canales que tengas activos.
+15. En Ajustes, «Copia de seguridad» permite exportar vigilancias y ajustes a un JSON e importarlos después. Al importar se sustituyen los datos actuales y se borra el historial de alertas.
 
 AJUSTES
 Pulsa el engranaje de la cabecera para entrar en «Ajustes». Allí puedes:
@@ -53,6 +70,8 @@ Pulsa el engranaje de la cabecera para entrar en «Ajustes». Allí puedes:
   - El popup no recibe el audio completo; solo el nombre y si existe.
 - Notificaciones de Chrome: aviso visual en el escritorio.
 - Copiar mensaje al portapapeles: guarda automáticamente el mensaje para el chat del juego.
+- Probar alerta: lanza una prueba de los canales activos.
+- Copia de seguridad: exporta o importa vigilancias, ajustes, idioma y sonido propio en JSON.
 
 El botón «← Volver» regresa a la vista principal.
 
@@ -99,6 +118,8 @@ CÓMO FUNCIONA
 
 NOTIFICACIONES, SONIDO Y BADGE
 - Notificaciones de Chrome: una por cada oferta nueva que coincida. Se pueden desactivar sin afectar al historial.
+- Al pulsar una notificación se abre el objeto en Warframe Market. La notificación de prueba abre la portada.
+- Silencio temporal: la campana de la cabecera silencia sonido, notificaciones y portapapeles durante 30 minutos o 2 horas. El historial y el badge se siguen actualizando; al reactivar, se vuelve a avisar con normalidad.
 - Sonido: se reproduce una sola vez por lote de alertas, aunque coincidan varias ofertas. Usa el pitido por defecto o tu archivo personalizado.
 - Portapapeles: si hay varias ofertas en el mismo lote, se copia la mejor (la más barata al comprar, la más cara al vender).
 - Badge del icono: cuenta las alertas nuevas sin leer. Se limpia al abrir el popup. Si hay más de 99, muestra `99+`.
@@ -122,7 +143,8 @@ ESTRUCTURA DEL PROYECTO
 - `offscreen.html` / `offscreen.js`: reproducción del pitido o del audio personalizado y copia al portapapeles.
 - `_locales/es/messages.json` y `_locales/en/messages.json`: textos de la interfaz.
 - `tests/run-tests.js`: pruebas automatizadas sin dependencias externas.
-- `icon.png`: icono de la extensión.
+- `icon.png`: icono de la extensión (128 px).
+- `icon16.png`, `icon32.png`, `icon48.png`: versiones reducidas para la barra, el menú y la tienda.
 
 DATOS GUARDADOS EN chrome.storage.local
 - `watches`: vigilancias (objeto, modo, precio, estado, fechas).
@@ -130,6 +152,7 @@ DATOS GUARDADOS EN chrome.storage.local
 - `seenOrders`: IDs de órdenes ya vistas por vigilancia (máximo 1.000 por vigilancia).
 - `settings`: sonido, notificaciones, portapapeles, audio personalizado y su nombre.
 - `uiLanguage`: `auto`, `es` o `en`.
+- `mutedUntil`: fin del silencio temporal (0 o ausente = avisos activos).
 - `unreadAlerts`: contador del badge.
 - `lastManualCheckAt`: última comprobación manual, para mantener la espera de 5 s.
 - `itemsCache`, `itemsCacheAt`, `itemsCacheLang`: catálogo cacheado 6 horas.
@@ -149,6 +172,9 @@ La batería comprueba, entre otras cosas:
 - Eventos del WebSocket reenviados por el content script: coincidencia por objeto, filtro `ingame` y aviso instantáneo.
 - Espera de la confirmación `:ok` antes de marcar el tiempo real, timeout de suscripción, revisión de respaldo cada 30 s y regla de `User-Agent` para la API.
 - Aviso del popup para abrir Market y textos de tiempo real en español e inglés.
+- Silencio temporal que conserva historial y badge, prueba de alerta y apertura del objeto al pulsar una notificación.
+- Exportación e importación de vigilancias y ajustes, con rechazo de copias inválidas o demasiado grandes.
+- Iconos de 16, 32, 48 y 128 píxeles.
 - Persistencia del cooldown, del badge y de `seenOrders`.
 - Sonido personalizado, vista previa, límites de tamaño y vuelta al pitido.
 - Portapapeles, notificaciones y formato exacto del mensaje en inglés.
@@ -163,7 +189,7 @@ SEGURIDAD Y PERMISOS
 - El popup escapa el HTML dinámico y solo genera enlaces `https://warframe.market` verificados.
 - Los mensajes entre componentes se validan por tipo y estructura.
 - Permisos: `storage`, `alarms`, `notifications`, `offscreen`, `clipboardWrite` y `declarativeNetRequestWithHostAccess`.
-- `declarativeNetRequestWithHostAccess` se usa solo para enviar un `User-Agent` identificativo (`WFMarketSniper/0.7.0`) en las llamadas HTTP a `api.warframe.market`, como piden las reglas del servicio. No se usa para bloquear ni modificar otras webs.
+- `declarativeNetRequestWithHostAccess` se usa solo para enviar un `User-Agent` identificativo (`WFMarketSniper/0.8.0`) en las llamadas HTTP a `api.warframe.market`, como piden las reglas del servicio. No se usa para bloquear ni modificar otras webs.
 - Host permissions: `https://api.warframe.market/*` para la API y `https://warframe.market/*` para que el content script pueda abrir el WebSocket de la propia web. No se piden permisos para toda la web.
 - El content script solo se inyecta en `https://warframe.market/*` y solo abre el socket si hay alguna vigilancia activa.
 - No hay credenciales, tokens ni secretos.
@@ -176,7 +202,8 @@ LIMITACIONES CONOCIDAS
 - La API pública de Warframe Market puede cambiar, limitar o rechazar solicitudes. Si ocurre, se muestra un error.
 - El sonido personalizado depende de que Chrome pueda decodificar el formato elegido. Si falla, se usa el pitido.
 - Las notificaciones nativas y el audio se han probado con mocks; el portapapeles y el WebSocket se han validado en Edge real.
-- No se incluye exportación/importación de datos. Al desinstalar la extensión se borra chrome.storage.local.
+- No se incluye exportación/importación de alertas ni de `seenOrders`; la copia guarda vigilancias y ajustes. Al desinstalar la extensión se borra chrome.storage.local, así que conviene exportar antes.
+- El silencio temporal no detiene las consultas HTTP: solo omite sonido, notificaciones y portapapeles.
 - No se automatizan mensajes ni intercambios; solo se informa de oportunidades.
 
 PRIVACIDAD
@@ -194,6 +221,14 @@ Los datos de ofertas los proporciona Warframe Market (https://warframe.market).
 Esta es una versión corregida del prototipo, no una publicación oficial.
 
 CAMBIOS
+Versión 0.8.0 (copias de seguridad, silencio y notificaciones útiles):
+- El popup permite silenciar los avisos 30 minutos o 2 horas desde la campana de la cabecera. Durante el silencio se siguen guardando alertas, historial y badge, pero no se reproduce sonido, ni se crean notificaciones, ni se copia el mensaje.
+- Las notificaciones son clicables y abren el objeto correspondiente en Warframe Market.
+- Nuevo botón «Probar alerta» en Ajustes para comprobar sonido, notificación y portapapeles con los canales activos.
+- Exportación e importación de vigilancias y ajustes en JSON. La importación valida el archivo, sustituye los datos actuales, limpia el historial y restaura idioma y sonido propio.
+- Iconos de 16, 32, 48 y 128 píxeles.
+- Textos ES/EN, README y pruebas actualizados.
+
 Versión 0.7.0 (aviso de tiempo real y cumplimiento de la API):
 - El popup muestra un aviso visible cuando hay vigilancias activas pero falta una pestaña de warframe.market, con un enlace directo «Abrir Market». Así queda claro que sin esa pestaña las alertas no son instantáneas.
 - El tiempo real solo se marca como activo cuando el servidor confirma la suscripción con `@wfm|cmd/subscribe/newOrders:ok`. Si hay error o no llega la confirmación en 10 s, se cierra y se reintenta.

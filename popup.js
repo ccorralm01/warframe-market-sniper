@@ -34,6 +34,7 @@ function applyStaticTranslations() {
 let selectedItem = null;
 let searchTimer = null;
 let lastCheckAt = 0;
+let mutedUntil = 0;
 let hasWatch = false;
 let alertCount = 0;
 let watchCount = 0;
@@ -218,6 +219,31 @@ function renderLiveHint(status, watches) {
   el.classList.toggle("hidden", !(hasActive && waiting));
 }
 
+function muteTimeLabel() {
+  return new Date(mutedUntil).toLocaleTimeString(i18nLanguage, { hour: "2-digit", minute: "2-digit" });
+}
+
+// Estado del silencio temporal. El historial se sigue guardando; solo se
+// omiten sonido, notificaciones y portapapeles.
+function renderMute() {
+  const toggle = $("mute-toggle");
+  if (!toggle) return;
+  const active = mutedUntil > Date.now();
+  if (!active) mutedUntil = 0;
+  toggle.textContent = active ? "🔕" : "🔔";
+  toggle.classList.toggle("muted", active);
+  toggle.title = active ? t("muteActiveTitle", [muteTimeLabel()]) : t("muteTitle");
+  toggle.setAttribute("aria-label", toggle.title);
+  $("mute-hint").classList.toggle("hidden", !active);
+  if (active) $("mute-hint-text").textContent = t("muteActive", [muteTimeLabel()]);
+  $("mute-resume-item").disabled = !active;
+}
+
+function closeMuteMenu() {
+  $("mute-menu").classList.add("hidden");
+  $("mute-toggle").setAttribute("aria-expanded", "false");
+}
+
 function updateLastCheck() {
   const el = $("last-check");
   if (!lastCheckAt) { el.textContent = t("footerNoChecks"); return; }
@@ -325,6 +351,97 @@ $("reset-sound").addEventListener("click", async () => {
     renderSound(result.settings);
     showError("");
   } catch (error) { showError(error.message); }
+});
+
+// Silencio temporal: el popup sigue recibiendo historial y contador.
+$("mute-toggle").addEventListener("click", event => {
+  event.stopPropagation();
+  const menu = $("mute-menu");
+  menu.classList.toggle("hidden");
+  $("mute-toggle").setAttribute("aria-expanded", menu.classList.contains("hidden") ? "false" : "true");
+});
+
+$("mute-menu").querySelectorAll("[data-mute]").forEach(button => {
+  button.addEventListener("click", async () => {
+    try {
+      const result = await send({ type: "SET_MUTE", minutes: Number(button.dataset.mute) });
+      if (!result.ok) throw new Error(result.error || t("errorSaveSettings"));
+      mutedUntil = Number(result.mutedUntil) || 0;
+      renderMute();
+      closeMuteMenu();
+      showError("");
+    } catch (error) { showError(error.message); }
+  });
+});
+
+$("mute-hint-resume").addEventListener("click", async () => {
+  try {
+    const result = await send({ type: "SET_MUTE", minutes: 0 });
+    if (!result.ok) throw new Error(result.error || t("errorSaveSettings"));
+    mutedUntil = 0;
+    renderMute();
+    showError("");
+  } catch (error) { showError(error.message); }
+});
+
+document.addEventListener("click", event => {
+  if ($("mute-menu").classList.contains("hidden")) return;
+  if (!event.target.closest("#mute-menu") && !event.target.closest("#mute-toggle")) closeMuteMenu();
+});
+
+$("test-alert").addEventListener("click", async () => {
+  try {
+    const result = await send({ type: "TEST_ALERT" });
+    if (!result.ok) throw new Error(result.error || t("testNothingEnabled"));
+    $("test-status").textContent = t("testDone");
+    showError("");
+  } catch (error) { showError(error.message); }
+});
+
+$("export-data").addEventListener("click", async () => {
+  try {
+    const result = await send({ type: "EXPORT_DATA" });
+    if (!result.ok) throw new Error(result.error || t("errorSaveSettings"));
+    const blob = new Blob([JSON.stringify(result.data, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `wfmarket-sniper-${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+    $("backup-status").textContent = t("exportDone", [String(result.data.watches.length)]);
+    showError("");
+  } catch (error) { showError(error.message); }
+});
+
+$("import-file").addEventListener("change", async () => {
+  const file = $("import-file").files?.[0];
+  if (!file) return;
+  try {
+    if (file.size > 4 * 1024 * 1024) throw new Error(t("errorBackupTooLarge"));
+    let data;
+    try {
+      data = JSON.parse(await file.text());
+    } catch (_) {
+      throw new Error(t("errorInvalidBackup"));
+    }
+    const count = Array.isArray(data?.watches) ? data.watches.length : 0;
+    if (!confirm(t("importConfirm", [String(count)]))) return;
+    const result = await send({ type: "IMPORT_DATA", data });
+    if (!result.ok) throw new Error(result.error || t("errorInvalidBackup"));
+    settingsLoaded = false;
+    await loadI18n(result.uiLanguage || "auto");
+    applyStaticTranslations();
+    updateRule();
+    await refresh();
+    $("backup-status").textContent = t("importDone", [String(result.imported)]);
+    showError("");
+  } catch (error) { showError(error.message); }
+  finally {
+    $("import-file").value = "";
+  }
 });
 
 $("ui-language").addEventListener("change", async () => {
@@ -503,6 +620,8 @@ async function refresh() {
   $("status").className = statusClass(state.status);
   showConnError(state.lastError);
   lastCheckAt = Number(state.lastCheck) || 0;
+  mutedUntil = Number(state.mutedUntil) || 0;
+  renderMute();
   updateLastCheck();
   if (!settingsLoaded) {
     renderSettings(state.settings || {});
@@ -553,6 +672,9 @@ async function refresh() {
   } catch (error) {
     showError(error.message);
   }
-  setInterval(updateLastCheck, 1000);
+  setInterval(() => {
+    updateLastCheck();
+    if (mutedUntil) renderMute();
+  }, 1000);
   setInterval(() => refresh().catch(error => showConnError(error.message)), 5000);
 })();

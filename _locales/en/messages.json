@@ -33,6 +33,40 @@
   "settingsNotifications": { "message": "Chrome notifications" },
   "settingsClipboard": { "message": "Copy message to clipboard" },
   "settingsClipboardHint": { "message": "When copying is enabled, a message ready for in-game chat is copied automatically." },
+  "muteTitle": { "message": "Mute alerts" },
+  "mute30": { "message": "Mute for 30 min" },
+  "mute120": { "message": "Mute for 2 h" },
+  "muteResume": { "message": "Unmute alerts" },
+  "muteActiveTitle": {
+    "message": "Alerts muted until $time$",
+    "placeholders": { "time": { "content": "$1" } }
+  },
+  "muteActive": {
+    "message": "Alerts muted until $time$. History and badge keep working.",
+    "placeholders": { "time": { "content": "$1" } }
+  },
+  "testAlertButton": { "message": "Test alert" },
+  "testAlertHint": { "message": "Checks the channels you have enabled: sound, notification and clipboard." },
+  "testNotificationTitle": { "message": "Test alert" },
+  "testNotificationBody": { "message": "This is how your price alerts will look." },
+  "testNothingEnabled": { "message": "Enable sound, notifications or clipboard first." },
+  "testDone": { "message": "Test sent. Check the sound, notification and clipboard." },
+  "backupTitle": { "message": "Backup" },
+  "backupHint": { "message": "Export your watches and settings, or restore them from a JSON file. Importing replaces the current ones and clears the alert history." },
+  "exportData": { "message": "Export JSON" },
+  "importData": { "message": "Import JSON" },
+  "exportDone": {
+    "message": "Backup downloaded ($count$ watches).",
+    "placeholders": { "count": { "content": "$1" } }
+  },
+  "importDone": {
+    "message": "Backup restored ($count$ watches).",
+    "placeholders": { "count": { "content": "$1" } }
+  },
+  "importConfirm": {
+    "message": "Import $count$ watches? Your current watches, settings, history and alert counters will be replaced.",
+    "placeholders": { "count": { "content": "$1" } }
+  },
 
   "addTitle": { "message": "Set up a watch" },
   "searchLabel": { "message": "Search the catalog" },
@@ -128,6 +162,8 @@
   "errorSaveSettings": { "message": "Could not save the settings." },
   "errorSoundType": { "message": "Choose a valid audio file (MP3, WAV, OGG…)." },
   "errorSoundSize": { "message": "The sound file cannot exceed 2 MB." },
+  "errorInvalidBackup": { "message": "The file is not a valid WFMarket Sniper backup." },
+  "errorBackupTooLarge": { "message": "The backup is too large (4 MB max)." },
   "errorPreviewSound": { "message": "Could not play the sound." },
   "errorInvalidRequest": { "message": "Invalid request." },
   "errorInvalidWatch": { "message": "The watch data is invalid." },

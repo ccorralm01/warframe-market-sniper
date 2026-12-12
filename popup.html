@@ -12,12 +12,22 @@
     <div class="brand"><div class="logo">W</div><div><h1 data-i18n="appName">WFMarket Sniper</h1><p data-i18n="headerSubtitle"></p></div></div>
     <div class="header-actions">
       <span id="status" class="status" data-i18n="statusLoading">Cargando…</span>
+      <button id="mute-toggle" class="icon-button" aria-haspopup="true" aria-expanded="false" data-i18n-title="muteTitle" data-i18n-aria-label="muteTitle">🔔</button>
       <button id="open-settings" class="icon-button" data-i18n-title="openSettings" data-i18n-aria-label="openSettings">⚙</button>
+      <div id="mute-menu" class="mute-menu hidden" role="menu">
+        <button type="button" role="menuitem" data-mute="30" data-i18n="mute30"></button>
+        <button type="button" role="menuitem" data-mute="120" data-i18n="mute120"></button>
+        <button type="button" role="menuitem" data-mute="0" id="mute-resume-item" data-i18n="muteResume"></button>
+      </div>
     </div>
   </header>
   <div id="live-hint" class="live-hint hidden" role="status" aria-live="polite">
     <span data-i18n="liveHint"></span>
     <a href="https://warframe.market/" target="_blank" rel="noopener noreferrer" data-i18n="liveHintOpen"></a>
+  </div>
+  <div id="mute-hint" class="mute-hint hidden" role="status" aria-live="polite">
+    <span id="mute-hint-text"></span>
+    <button id="mute-hint-resume" class="link-button" data-i18n="muteResume"></button>
   </div>
   <p id="conn-error" class="conn-error hidden"></p>
 
@@ -119,6 +129,20 @@
       <label class="setting"><input type="checkbox" id="clipboard-enabled"> <span data-i18n="settingsClipboard"></span></label>
       <p class="hint" data-i18n="settingsClipboardHint"></p>
       <p class="hint"><code>/w jugador Hi! I want to buy: "Objeto" for 100 platinum. (warframe.market)</code></p>
+      <div class="settings-actions">
+        <button id="test-alert" class="sound-button accent" data-i18n="testAlertButton"></button>
+      </div>
+      <p class="hint" data-i18n="testAlertHint"></p>
+      <p id="test-status" class="hint" aria-live="polite"></p>
+      <hr class="settings-sep">
+      <span class="sound-label" data-i18n="backupTitle"></span>
+      <p class="hint" data-i18n="backupHint"></p>
+      <div class="backup-actions">
+        <button id="export-data" class="sound-button" data-i18n="exportData"></button>
+        <input id="import-file" class="sound-file-input" type="file" accept="application/json,.json">
+        <label for="import-file" class="sound-button" data-i18n="importData"></label>
+      </div>
+      <p id="backup-status" class="hint" aria-live="polite"></p>
       <p id="settings-error" class="error"></p>
       <p class="hint credits"><a href="https://warframe.market" target="_blank" rel="noopener noreferrer" data-i18n="credits"></a></p>
     </section>
